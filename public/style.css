@@ -1,0 +1,187 @@
+:root {
+  --red: #c8102e;
+  --red-soft: #e63946;
+  --green: #145c2a;
+  --green-soft: #2a9d4b;
+  --gold: #ffd166;
+  --cream: #f2f7fb; /* snow-white, matches the snowy hills */
+  --ink: #2b1d14;
+  --night: #0d2b1c;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  font-family: 'Comfortaa', system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--cream);
+}
+h1, h2, h3 { font-family: 'Neucha', 'Comfortaa', cursive; margin: 0 0 .5em; }
+
+/* ---------- Snow ---------- */
+.snow { position: fixed; inset: 0; pointer-events: none; z-index: 50; overflow: hidden; }
+.snow i {
+  position: absolute; top: -10px; color: #fff; text-shadow: 0 0 3px rgba(70,110,150,.55);
+  animation: fall linear infinite;
+}
+@keyframes fall {
+  to { transform: translate(var(--drift), 105vh) rotate(360deg); }
+}
+
+/* ---------- Hero ---------- */
+.hero {
+  position: relative; overflow: hidden; color: #fff; text-align: center;
+  background: radial-gradient(ellipse at top, #1f5e3a, var(--night) 70%);
+  padding: 70px 20px 150px;
+}
+.hero-inner { position: relative; z-index: 2; max-width: 640px; margin: 0 auto; }
+.eyebrow { color: var(--gold); letter-spacing: .05em; }
+.hero h1 { font-size: clamp(2.6rem, 8vw, 4.6rem); line-height: 1; text-shadow: 0 4px 0 var(--red); }
+.hero h1 span { color: var(--gold); }
+.lead { font-size: 1.1rem; line-height: 1.6; }
+.ship-note { margin: 22px auto 0; background: rgba(255,255,255,.12); display: table; padding: 8px 16px; border-radius: 999px; }
+.ship-note b { color: var(--gold); }
+
+.hills {
+  position: absolute; left: 0; right: 0; bottom: -2px; height: 120px;
+  background:
+    radial-gradient(60% 120px at 20% 100%, #fff 98%, transparent 100%),
+    radial-gradient(55% 100px at 80% 100%, #f1f6ff 98%, transparent 100%);
+}
+.hills::before, .hills::after {
+  content: '🎄'; position: absolute; bottom: 40px; font-size: 64px;
+}
+.hills::before { left: 8%; }
+.hills::after { right: 10%; font-size: 48px; bottom: 30px; }
+
+/* ---------- Twinkling string lights ---------- */
+.lights {
+  position: absolute; top: -6px; left: 0; right: 0; margin: 0; padding: 0;
+  display: flex; justify-content: space-around; list-style: none; z-index: 3;
+  border-top: 2px solid #333;
+}
+.lights li {
+  width: 12px; height: 22px; border-radius: 50%; margin-top: 12px; position: relative;
+  background: var(--c); box-shadow: 0 4px 20px 4px var(--c);
+  animation: twinkle 1.6s infinite ease-in-out alternate;
+}
+.lights li::before {
+  content: ''; position: absolute; top: -6px; left: 2px; width: 8px; height: 7px;
+  background: #444; border-radius: 3px;
+}
+.lights li:nth-child(odd) { animation-delay: .8s; }
+.lights li:nth-child(3n) { animation-duration: 2.2s; }
+@keyframes twinkle {
+  0%, 40% { opacity: 1; box-shadow: 0 4px 22px 5px var(--c); }
+  100% { opacity: .25; box-shadow: none; }
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+  display: inline-block; border: 0; cursor: pointer; text-decoration: none;
+  font: 700 1rem 'Comfortaa', sans-serif; color: #fff;
+  background: var(--red); padding: 14px 26px; border-radius: 999px;
+  box-shadow: 0 5px 0 #8a0b20; transition: transform .1s, box-shadow .1s;
+}
+.btn:hover { background: #a50d26; }
+.btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #8a0b20; }
+.btn:disabled { opacity: .6; cursor: wait; }
+.btn.wide { width: 100%; }
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+/* ---------- Products ---------- */
+main { max-width: 1100px; margin: 0 auto; padding: 40px 20px 80px; }
+main > h2 { text-align: center; font-size: 2.2rem; color: var(--green); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 24px; }
+.card {
+  background: #fff; border-radius: 24px; overflow: hidden; position: relative;
+  border: 3px solid #fff; box-shadow: 0 10px 30px rgba(20,92,42,.12);
+  transition: transform .2s;
+}
+.card:hover { transform: translateY(-6px) rotate(-.5deg); }
+.card::before { /* snow cap */
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 14px; z-index: 1;
+  background: radial-gradient(circle at 10px 0, #fff 10px, transparent 11px) 0 0/20px 14px repeat-x;
+}
+.card .pic {
+  aspect-ratio: 1; display: grid; place-items: center;
+  background: repeating-linear-gradient(45deg, #fdeceb 0 14px, #fff5f4 14px 28px);
+}
+.card:nth-child(even) .pic { background: repeating-linear-gradient(45deg, #e7f5ea 0 14px, #f3fbf4 14px 28px); }
+.card .pic img { width: 78%; height: 78%; object-fit: contain; }
+.card .body { padding: 16px 18px 20px; }
+.card h3 { font-size: 1.35rem; color: var(--green); }
+.card p { margin: 0 0 12px; font-size: .9rem; color: #4a3b30; line-height: 1.5; }
+.card .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.price { font-weight: 700; font-size: 1.2rem; color: var(--red); }
+.card .btn { padding: 10px 16px; font-size: .9rem; }
+
+/* ---------- Floating cart ---------- */
+.cart-fab {
+  position: fixed; right: 20px; bottom: 20px; z-index: 60; cursor: pointer;
+  border: 0; border-radius: 999px; padding: 14px 20px;
+  font: 700 1rem 'Comfortaa', sans-serif; color: #fff;
+  background: #1f7a3a; box-shadow: 0 6px 0 var(--green), 0 10px 30px rgba(0,0,0,.25);
+}
+.cart-fab b {
+  display: inline-grid; place-items: center; min-width: 26px; height: 26px; margin-left: 6px;
+  background: var(--red); border-radius: 999px; font-size: .85rem;
+}
+.cart-fab.bump { animation: bump .4s; }
+@keyframes bump { 50% { transform: scale(1.15) rotate(-4deg); } }
+
+/* ---------- Cart dialog ---------- */
+dialog {
+  border: 0; padding: 0; border-radius: 28px; width: min(520px, 94vw); max-height: 92vh;
+  background: var(--cream); color: var(--ink);
+  box-shadow: 0 20px 60px rgba(0,0,0,.35);
+}
+dialog::backdrop { background: rgba(13,43,28,.6); backdrop-filter: blur(3px); }
+.cart-head {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 20px 24px; color: #fff; position: sticky; top: 0; z-index: 2;
+  background: var(--red);
+}
+.cart-head h2 { margin: 0; }
+.close { background: rgba(255,255,255,.2); color: #fff; border: 0; width: 36px; height: 36px; border-radius: 50%; font-size: 1rem; cursor: pointer; }
+#cartBody, .done { padding: 20px 24px 28px; }
+.cart-items { list-style: none; margin: 0; padding: 0; }
+.cart-items li { display: grid; grid-template-columns: 52px 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 2px dashed #f0dccb; }
+.cart-items img { width: 52px; height: 52px; background: #fff; border-radius: 14px; padding: 4px; }
+.cart-items .nm { font-weight: 700; font-size: .95rem; }
+.cart-items .sm { font-size: .85rem; color: var(--red); }
+.qty { display: flex; align-items: center; gap: 6px; }
+.qty button { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--green-soft); background: #fff; color: var(--green); font-weight: 700; cursor: pointer; }
+.qty span { min-width: 20px; text-align: center; font-weight: 700; }
+.empty { text-align: center; padding: 20px; color: #4a3b30; }
+
+.free-bar { margin: 16px 0; padding: 12px 14px; background: #fff; border-radius: 16px; font-size: .9rem; }
+.free-bar p { margin: 0 0 8px; }
+.bar { height: 10px; background: #f0e3d6; border-radius: 99px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; border-radius: 99px; transition: width .4s;
+  background: repeating-linear-gradient(-45deg, var(--red) 0 8px, #fff 8px 12px, var(--green-soft) 12px 20px, #fff 20px 24px);
+}
+
+.totals { display: grid; grid-template-columns: 1fr auto; gap: 6px 0; margin: 0 0 20px; }
+.totals dd { margin: 0; text-align: right; font-weight: 700; }
+.totals .grand { font-size: 1.25rem; color: var(--red); padding-top: 8px; border-top: 2px solid #f0dccb; }
+
+form h3 { color: var(--green); font-size: 1.4rem; }
+form label { display: block; font-weight: 700; font-size: .9rem; margin-bottom: 12px; }
+form input, form textarea {
+  display: block; width: 100%; margin-top: 6px; padding: 12px 14px;
+  font: 1rem 'Comfortaa', sans-serif; border: 2px solid #ead7c4; border-radius: 14px; background: #fff;
+}
+form input:focus, form textarea:focus { border-color: var(--green-soft); }
+.error { color: var(--red); font-weight: 700; min-height: 1.2em; margin: 0 0 10px; }
+
+.done { text-align: center; }
+.done .big { font-size: 64px; }
+
+footer { text-align: center; padding: 30px; background: var(--green); color: #fff; font-family: 'Neucha', cursive; font-size: 1.3rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .snow { display: none; }
+  .lights li { animation: none; }
+}

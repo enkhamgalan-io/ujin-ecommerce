@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Захиалгууд</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    main { max-width: 900px; }
+    .order { background: #fff; border-radius: 18px; padding: 16px 20px; margin-bottom: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.06); }
+    .order h3 { color: var(--red); margin: 0 0 6px; }
+    .order p { margin: 4px 0; }
+    #login { display: flex; gap: 10px; max-width: 420px; margin: 0 auto 30px; }
+    #login input { flex: 1; padding: 12px 14px; border-radius: 14px; border: 2px solid #ead7c4; font: inherit; }
+  </style>
+</head>
+<body>
+  <main>
+    <h2>📋 Захиалгууд</h2>
+    <form id="login"><input id="key" type="password" placeholder="Нууц үг" required><button class="btn">Нээх</button></form>
+    <p class="error" id="error"></p>
+    <div id="list"></div>
+  </main>
+  <script src="shop.js"></script>
+  <script>
+    const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text }); // textContent: customer input is never parsed as HTML
+    document.getElementById('login').onsubmit = async (e) => {
+      e.preventDefault();
+      const res = await fetch('/api/orders', { headers: { 'x-admin-key': document.getElementById('key').value } });
+      const data = await res.json();
+      document.getElementById('error').textContent = res.ok ? '' : data.error;
+      if (!res.ok) return;
+      const list = document.getElementById('list');
+      list.replaceChildren(...(data.length ? [] : [el('p', 'Одоогоор захиалга алга.')]), ...data.map((o) => {
+        const div = el('div'); div.className = 'order';
+        div.append(
+          el('h3', `#${o.id} · ${SHOP.money(o.total)}`),
+          el('p', `🕒 ${new Date(o.createdAt).toLocaleString('mn-MN')}`),
+          el('p', `👤 ${o.name} · 📞 ${o.phone}`),
+          el('p', `📍 ${o.address}`),
+          el('p', `🎁 ${o.lines.map((l) => `${l.name} × ${l.qty}`).join(', ')}`),
+          el('p', `Бараа ${SHOP.money(o.subtotal)} + хүргэлт ${SHOP.money(o.shipping)}`),
+        );
+        if (o.note) div.append(el('p', `📝 ${o.note}`));
+        return div;
+      }));
+    };
+  </script>
+</body>
+</html>

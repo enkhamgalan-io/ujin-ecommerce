@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Шинэ жилийн гар урлал 🎄</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@400;700&family=Neucha&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="snow" aria-hidden="true"></div>
+
+  <header class="hero">
+    <ul class="lights" aria-hidden="true"></ul>
+    <div class="hero-inner">
+      <p class="eyebrow">✨ Гараар, хайраар хийсэн ✨</p>
+      <h1>Шинэ жилийн<br><span>гар урлал</span></h1>
+      <p class="lead">Ширээний бяцхан гацуур, хаалганы чимэглэл — танай гэрт шинэ жилийн дулаан уур амьсгал авчирна.</p>
+      <a class="btn" href="#products">Бүтээгдэхүүн үзэх</a>
+      <p class="ship-note">🚚 Хүргэлт 7,000₮ · <b>50,000₮-с дээш үнэгүй!</b></p>
+    </div>
+    <div class="hills" aria-hidden="true"></div>
+  </header>
+
+  <button class="cart-fab" id="openCart" aria-label="Сагс нээх">
+    🛒 <span>Сагс</span> <b id="cartCount">0</b>
+  </button>
+
+  <main id="products">
+    <h2>🎁 Манай бүтээлүүд</h2>
+    <div class="grid" id="grid"></div>
+  </main>
+
+  <footer>❄️ Шинэ оны мэнд хүргэе! ❄️</footer>
+
+  <dialog id="cart">
+    <div class="cart-head">
+      <h2>🛒 Таны сагс</h2>
+      <button class="close" id="closeCart" aria-label="Хаах">✕</button>
+    </div>
+
+    <div id="cartBody">
+      <ul class="cart-items" id="cartItems"></ul>
+      <p class="empty" id="cartEmpty">Сагс хоосон байна 🎄</p>
+
+      <div class="free-bar" id="freeBar">
+        <p id="freeText"></p>
+        <div class="bar"><i id="freeFill"></i></div>
+      </div>
+
+      <dl class="totals">
+        <dt>Бүтээгдэхүүн</dt><dd id="subtotal">0₮</dd>
+        <dt>Хүргэлт</dt><dd id="shipping">0₮</dd>
+        <dt class="grand">Нийт</dt><dd class="grand" id="total">0₮</dd>
+      </dl>
+
+      <form id="checkout">
+        <h3>📦 Хүргэлтийн мэдээлэл</h3>
+        <label>Нэр <input name="name" required maxlength="100" autocomplete="name"></label>
+        <label>Утасны дугаар <input name="phone" type="tel" required inputmode="numeric" pattern="[0-9]{8}" maxlength="8" placeholder="99112233" autocomplete="tel"></label>
+        <label>Хүргэлтийн хаяг <textarea name="address" required minlength="10" maxlength="500" rows="3" placeholder="Дүүрэг, хороо, байр, орц, тоот"></textarea></label>
+        <label>Нэмэлт тайлбар <textarea name="note" maxlength="500" rows="2" placeholder="Заавал биш"></textarea></label>
+        <p class="error" id="error" role="alert"></p>
+        <button class="btn wide" type="submit" id="submitBtn">Захиалах 🎅</button>
+      </form>
+    </div>
+
+    <div class="done" id="done" hidden>
+      <div class="big">🎉</div>
+      <h3>Баярлалаа! Захиалга хүлээн авлаа.</h3>
+      <p>Захиалгын дугаар: <b id="orderId"></b></p>
+      <p>Бид удахгүй тантай утсаар холбогдож баталгаажуулна.</p>
+      <button class="btn" id="doneBtn">Дэлгүүр рүү буцах</button>
+    </div>
+  </dialog>
+
+  <script src="shop.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
