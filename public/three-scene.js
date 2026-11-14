@@ -340,7 +340,7 @@ function hero() {
   ground.material.opacity = 0.35;
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
   const world = new THREE.Group();
-  const tree = makeTree({ star: true, snow: 0.18, colors: ['#c8102e', '#ffd166', '#e9eef5'] }, seeded(42));
+  const tree = makeTree({ star: true, snow: 0.18, colors: ['#c8102e', '#ffd166', '#e9eef5'], pot: '#f4efe6' }, seeded(42));
   tree.scale.setScalar(1.15);
   world.add(tree);
 
