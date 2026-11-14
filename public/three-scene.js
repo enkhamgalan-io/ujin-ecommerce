@@ -69,18 +69,22 @@ function bulb(group, lights, pos, i, order, size = 0.028) {
   const b = new THREE.Mesh(new THREE.SphereGeometry(size, 10, 8), mat);
   b.position.copy(pos);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
-  glow.scale.setScalar(size * 12);
+  glow.scale.setScalar(size * 10);
   glow.position.copy(pos);
   group.add(b, glow);
   lights.push({ mat, glow, phase: i * 1.7, order });
 }
 
 // ---------- Tree ----------
+// Built like a real fir: whorls of drooping branches with side twigs, each covered in short needles
+// that are darker near the trunk and lighter at the fresh tips.
 function makeTree(m, rnd) {
   const g = new THREE.Group();
   const lights = [];
   const H = 1.7, Y0 = 0.67, R = 0.62;
-  const surfaceR = (y) => R * (1 - y / H) * (1 - 0.28 * ((y / H * 5) % 1)) + 0.02; // 5 drooping tiers
+  const V = THREE.Vector3;
+  const reach = (yN) => R * (1 - yN) + 0.05; // branch length at a height (yN: 0 bottom → 1 top)
+  const droopAt = (yN) => -0.45 + 0.35 * yN; // lower branches hang more
 
   const potMat = new THREE.MeshPhysicalMaterial({ color: m.pot || '#a8102a', roughness: 0.42, clearcoat: 0.35 });
   const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.23, 0.38, 40), potMat);
@@ -91,48 +95,126 @@ function makeTree(m, rnd) {
   const soil = new THREE.Mesh(new THREE.CircleGeometry(0.29, 32), new THREE.MeshStandardMaterial({ color: '#3b2717', roughness: 1 }));
   soil.rotation.x = -Math.PI / 2;
   soil.position.y = 0.37;
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.07, 0.5, 12), new THREE.MeshStandardMaterial({ color: '#5a3a22', roughness: 0.9 }));
-  trunk.position.y = 0.6;
+  const bark = new THREE.MeshStandardMaterial({ color: '#4a3020', roughness: 0.95 });
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.06, H + 0.25, 10), bark);
+  trunk.position.y = 0.37 + (H + 0.25) / 2;
+  // dark core so gaps between branches read as dense foliage, not background
+  const core = new THREE.Mesh(new THREE.ConeGeometry(R * 0.5, H * 0.9, 24), new THREE.MeshStandardMaterial({ color: '#12301b', roughness: 1 }));
+  core.position.y = Y0 + H * 0.46;
   for (const o of [pot, rim, trunk]) o.castShadow = true;
-  g.add(pot, rim, soil, trunk);
+  g.add(pot, rim, soil, trunk, core);
 
-  const N = 2800;
-  const needles = needleMesh(N);
+  const needleGeo = new THREE.ConeGeometry(0.0065, 0.08, 3);
+  needleGeo.translate(0, 0.04, 0); // pivot at the needle base
+  const MAX = 64000;
+  const needles = new THREE.InstancedMesh(needleGeo, new THREE.MeshStandardMaterial({ roughness: 0.82 }), MAX);
+  needles.castShadow = true;
+  let n = 0;
+  const axis = new V(), side = new V(), up2 = new V(), base = new V(), radial = new V();
+  // Walk a stem from → to, sprouting needles that splay out and curl a little upward (bottle-brush).
+  const sprout = (from, to, shade) => {
+    axis.subVectors(to, from);
+    const len = axis.length();
+    axis.normalize();
+    side.crossVectors(axis, UP);
+    if (side.lengthSq() < 1e-4) side.set(1, 0, 0);
+    side.normalize();
+    up2.crossVectors(side, axis);
+    const steps = Math.max(2, Math.round(len / 0.018));
+    for (let s = 0; s <= steps && n < MAX; s++) {
+      const f = s / steps;
+      base.copy(from).addScaledVector(axis, len * f);
+      for (let k = 0; k < 3 && n < MAX; k++) {
+        const ang = rnd() * TAU;
+        radial.copy(side).multiplyScalar(Math.cos(ang)).addScaledVector(up2, Math.sin(ang));
+        tmp.d.copy(axis).multiplyScalar(0.5).addScaledVector(radial, 0.9).addScaledVector(UP, 0.1).normalize();
+        tmp.q.setFromUnitVectors(UP, tmp.d);
+        const sc = (0.75 + 0.5 * rnd()) * (1 - 0.35 * f);
+        needles.setMatrixAt(n, tmp.m.compose(base, tmp.q, tmp.s.set(sc, sc, sc)));
+        const tip = Math.min(1, shade + f * 0.45);
+        needles.setColorAt(n, tmp.c.setHSL(0.37 + 0.035 * (rnd() - 0.5), 0.4 + 0.18 * rnd(), 0.045 + 0.1 * tip + 0.035 * rnd()));
+        n++;
+      }
+    }
+  };
+
+  const branches = [];
+  const at = (br, t, out) => out.copy(br.start).addScaledVector(br.h, br.len * t).addScaledVector(UP, br.len * (br.droop * t + 0.3 * t * t)); // tip lifts
+  const WHORLS = 18;
+  for (let w = 0; w < WHORLS; w++) {
+    const yN = (w + 0.6 * rnd()) / WHORLS;
+    const count = Math.round(11 - yN * 6);
+    const twist = rnd() * TAU;
+    for (let k = 0; k < count; k++) {
+      const a = twist + (k / count) * TAU + (rnd() - 0.5) * 0.4;
+      const br = { a, yN, start: new V(0, Y0 + 0.04 + yN * (H - 0.1), 0), h: new V(Math.cos(a), 0, Math.sin(a)), len: reach(yN) * (0.85 + 0.25 * rnd()), droop: droopAt(yN) + 0.25 * (rnd() - 0.5) };
+      branches.push(br);
+      sprout(at(br, 0.12, new V()), at(br, 1, new V()), 0.15);
+      for (let t = 0.2; t < 0.92; t += 0.13) {
+        const from = at(br, t, new V());
+        for (const sgn of [-1, 1]) {
+          const dir = br.h.clone().applyAxisAngle(UP, sgn * (0.8 + 0.3 * rnd()));
+          dir.y = br.droop * 0.6 - 0.05; // twigs hang so the tiers overlap
+          sprout(from, from.clone().addScaledVector(dir.normalize(), br.len * (0.42 * (1 - t) + 0.06)), t * 0.6);
+        }
+      }
+    }
+  }
+  sprout(new V(0, Y0 + H - 0.14, 0), new V(0, Y0 + H + 0.02, 0), 0.6); // top leader
+  needles.count = n;
+
+  // branch wood, mostly hidden but visible through gaps up close
+  const wood = new THREE.InstancedMesh((() => { const c = new THREE.CylinderGeometry(0.004, 0.011, 1, 5); c.translate(0, 0.5, 0); return c; })(), bark, branches.length);
+  branches.forEach((br, i) => {
+    const tip = at(br, 0.9, new V());
+    tmp.d.subVectors(tip, br.start);
+    const l = tmp.d.length();
+    tmp.q.setFromUnitVectors(UP, tmp.d.normalize());
+    wood.setMatrixAt(i, tmp.m.compose(br.start, tmp.q, tmp.s.set(1, l, 1)));
+  });
+  g.add(needles, wood);
+
+  // snow lies along the top of branches, stretched in the branch direction
   const snow = [];
-  for (let i = 0; i < N; i++) {
-    const y = H * (1 - Math.sqrt(rnd())); // denser where the tree is wider
-    const depth = 0.55 + 0.45 * Math.sqrt(rnd());
-    const a = rnd() * TAU;
-    const r = surfaceR(y) * depth;
-    tmp.p.set(Math.cos(a) * r, Y0 + y, Math.sin(a) * r);
-    tmp.d.set(Math.cos(a), -0.35 + 0.55 * (y / H) + 0.3 * (rnd() - 0.5), Math.sin(a)).normalize();
-    placeNeedle(needles, i, tmp.p, tmp.d, 0.6 + 0.7 * rnd(), depth, rnd);
-    if (depth > 0.88 && rnd() < m.snow) snow.push(tmp.p.clone().add(tmp.d.clone().multiplyScalar(0.06)).setY(Y0 + y + 0.035));
+  if (m.snow) for (const br of branches) for (let t = 0.2; t < 0.95; t += 0.16) if (rnd() < m.snow * 1.5) snow.push({ p: at(br, t, new V()).add(new V(0, 0.026, 0)), a: br.a, s: br.len * (0.08 + 0.06 * rnd()) });
+  if (snow.length) {
+    const sm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshStandardMaterial({ color: '#f3f7fc', roughness: 0.95 }), snow.length);
+    snow.forEach(({ p, a, s }, i) => {
+      tmp.q.setFromAxisAngle(UP, -a); // long axis along the branch
+      sm.setMatrixAt(i, tmp.m.compose(p, tmp.q, tmp.s.set(s, 0.016, s * 0.45)));
+    });
+    sm.castShadow = true;
+    g.add(sm);
   }
-  g.add(needles, snowClumps(snow, rnd));
 
+  // ornaments hang just under branch tips, each with a little metal cap
   const colors = m.colors || ['#c8102e', '#ffd166'];
+  const capMat = new THREE.MeshStandardMaterial({ color: '#d9b45a', metalness: 1, roughness: 0.3 });
   const balls = [];
-  for (let i = 0; i < 16; i++) {
-    const y = H * (0.08 + 0.75 * rnd());
-    const a = rnd() * TAU;
-    const r = surfaceR(y) * 0.97;
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.038 + 0.018 * rnd(), 24, 16), shiny(colors[i % colors.length]));
-    ball.position.set(Math.cos(a) * r, Y0 + y - 0.03, Math.sin(a) * r);
+  const picks = branches.filter((br) => br.yN < 0.85).sort(() => rnd() - 0.5).slice(0, 16);
+  picks.forEach((br, i) => {
+    const r = 0.034 + 0.016 * rnd();
+    const orn = new THREE.Group();
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), shiny(colors[i % colors.length]));
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.3, r * 0.3, 0.012, 10), capMat);
+    cap.position.y = r;
     ball.castShadow = true;
-    g.add(ball);
-    balls.push(ball);
-  }
+    orn.add(ball, cap);
+    orn.position.copy(at(br, 0.78 + 0.12 * rnd(), new V())).add(new V(0, -r - 0.02, 0));
+    g.add(orn);
+    balls.push(orn);
+  });
 
   let star = null;
   if (m.lights !== false) {
-    const L = 46;
+    const L = 60;
     for (let i = 0; i < L; i++) {
       const t = i / L;
-      const y = t * H * 0.92;
-      const a = t * TAU * 5.5;
-      const r = surfaceR(y) * 1.02;
-      bulb(g, lights, tmp.p.set(Math.cos(a) * r, Y0 + y, Math.sin(a) * r), i, t);
+      const yN = t * 0.94;
+      const len = reach(yN) * 0.8;
+      const a = t * TAU * 6;
+      tmp.p.set(Math.cos(a) * len, Y0 + 0.04 + yN * (H - 0.1) + len * (droopAt(yN) * 0.8 + 0.19), Math.sin(a) * len);
+      bulb(g, lights, tmp.p, i, t, 0.022);
     }
   }
 
