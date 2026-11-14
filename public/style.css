@@ -57,7 +57,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .story .btn:hover { background: var(--snow); }
 .ship-note { display: inline-flex; align-items: center; gap: 8px; margin: 18px 0 0; padding: 8px 16px; border-radius: 999px; background: var(--green-deep); text-shadow: none; }
 .ship-note b { color: var(--gold); }
-.scroll-cue { position: absolute; left: 0; right: 0; bottom: 22px; margin: 0; display: none; justify-content: center; align-items: center; gap: 8px; font-weight: 700; font-size: .95rem; }
+.scroll-cue { position: absolute; left: 0; right: 0; bottom: 22px; margin: 0; padding: 0 24px; display: none; justify-content: center; align-items: center; gap: 8px; font-weight: 700; font-size: .95rem; }
 .scrolly .scroll-cue { display: flex; }
 .scroll-cue .icon { animation: nudge 1.6s ease-in-out infinite; }
 @keyframes nudge { 50% { transform: translateY(5px); } }
@@ -131,7 +131,7 @@ main > .sub { text-align: center; margin: -6px 0 34px; color: var(--ink-soft); }
   border: 0; border-radius: 16px; padding: 14px 20px; font: 800 1rem 'Rubik', sans-serif; color: #fff;
   background: var(--knit), var(--green); box-shadow: 0 12px 26px -10px rgba(14,68,32,.75), 0 2px 6px rgba(0,0,0,.15);
 }
-.cart-fab b { display: inline-grid; place-items: center; min-width: 26px; height: 26px; background: var(--red); border-radius: 999px; font-size: .85rem; }
+.cart-fab b { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 8px; background: var(--red); border-radius: 999px; font-size: .85rem; }
 .cart-fab.bump { animation: bump .4s; }
 @keyframes bump { 50% { transform: scale(1.12) rotate(-3deg); } }
 
