@@ -69,7 +69,7 @@ function bulb(group, lights, pos, i, order, size = 0.028) {
   const b = new THREE.Mesh(new THREE.SphereGeometry(size, 10, 8), mat);
   b.position.copy(pos);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
-  glow.scale.setScalar(size * 9);
+  glow.scale.setScalar(size * 12);
   glow.position.copy(pos);
   group.add(b, glow);
   lights.push({ mat, glow, phase: i * 1.7, order });
@@ -112,6 +112,7 @@ function makeTree(m, rnd) {
   g.add(needles, snowClumps(snow, rnd));
 
   const colors = m.colors || ['#c8102e', '#ffd166'];
+  const balls = [];
   for (let i = 0; i < 16; i++) {
     const y = H * (0.08 + 0.75 * rnd());
     const a = rnd() * TAU;
@@ -120,8 +121,10 @@ function makeTree(m, rnd) {
     ball.position.set(Math.cos(a) * r, Y0 + y - 0.03, Math.sin(a) * r);
     ball.castShadow = true;
     g.add(ball);
+    balls.push(ball);
   }
 
+  let star = null;
   if (m.lights !== false) {
     const L = 46;
     for (let i = 0; i < L; i++) {
@@ -143,16 +146,17 @@ function makeTree(m, rnd) {
     const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.01, bevelSegments: 2 });
     geo.center();
     const mat = new THREE.MeshStandardMaterial({ color: '#ffcc4d', metalness: 1, roughness: 0.25, emissive: '#ffb000', emissiveIntensity: 0 });
-    const star = new THREE.Mesh(geo, mat);
+    star = new THREE.Mesh(geo, mat);
     star.position.y = Y0 + H + 0.08;
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: '#ffd25e', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
     glow.scale.setScalar(0.7);
     glow.position.copy(star.position);
     g.add(star, glow);
+    star.userData.glow = glow;
     lights.push({ mat, glow, phase: 0, order: 1, star: true });
   }
 
-  g.userData = { lights, ground: true };
+  g.userData = { lights, balls, star, ground: true };
   return g;
 }
 
@@ -265,9 +269,10 @@ function dispose(obj) {
 }
 
 // Lights cascade on from the bottom, then twinkle. Reduced motion: on at once, slow gentle pulse.
-function updateLights(model, t) {
+// `reveal` (0..1) says how far up the string is lit; by default it follows time since load.
+function updateLights(model, t, reveal = (t - 0.3) / 1.6) {
   for (const l of model.userData.lights) {
-    const on = reduced || t > l.order * 1.6 + 0.3;
+    const on = reduced || reveal > l.order;
     const b = reduced ? 0.85 + 0.15 * Math.sin(t * 0.8 + l.phase)
       : l.star ? 0.8 + 0.2 * Math.sin(t * 2) : 0.5 + 0.5 * Math.max(0, Math.sin(t * 2.4 + l.phase));
     l.mat.emissiveIntensity = on ? (l.star ? 0.8 : 3) * b : 0;
@@ -332,17 +337,40 @@ function fitOnResize(renderer, camera, el) {
   }).observe(el);
 }
 
-// ---------- Hero ----------
+// ---------- Hero: scroll to decorate the tree ----------
+const smooth = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
+const backOut = (x) => (x <= 0 ? 0 : 1 + 2.70158 * (x - 1) ** 3 + 1.70158 * (x - 1) ** 2); // small overshoot as ornaments pop on
+
 function hero() {
+  const story = document.getElementById('story');
+  const chapters = [...story.querySelectorAll('.chapter')];
+  const cue = story.querySelector('.scroll-cue');
   const canvas = document.getElementById('heroCanvas');
   const renderer = makeRenderer(canvas);
   const { scene, ground } = makeStage(renderer);
-  ground.material.opacity = 0.35;
-  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+  ground.visible = false;
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 60);
   const world = new THREE.Group();
   const tree = makeTree({ star: true, snow: 0.18, colors: ['#c8102e', '#ffd166', '#e9eef5'], pot: '#f4efe6' }, seeded(42));
   tree.scale.setScalar(1.15);
   world.add(tree);
+  const { balls, star } = tree.userData;
+  const starY = star.position.y;
+
+  // Snowy ground that fades out at its edge, so it melts into the page background.
+  const fade = document.createElement('canvas');
+  fade.width = fade.height = 128;
+  const fx = fade.getContext('2d');
+  const fg = fx.createRadialGradient(64, 64, 10, 64, 64, 64);
+  fg.addColorStop(0, '#fff');
+  fg.addColorStop(0.55, '#fff');
+  fg.addColorStop(1, '#000');
+  fx.fillStyle = fg;
+  fx.fillRect(0, 0, 128, 128);
+  const snowGround = new THREE.Mesh(new THREE.CircleGeometry(7, 64), new THREE.MeshStandardMaterial({ color: '#f4f7fb', roughness: 1, transparent: true, alphaMap: new THREE.CanvasTexture(fade), depthWrite: false }));
+  snowGround.rotation.x = -Math.PI / 2;
+  snowGround.receiveShadow = true;
+  world.add(snowGround);
 
   for (const [x, z, s, box, ribbon] of [[0.85, 0.5, 0.38, '#b3122b', '#ffcc4d'], [-0.8, 0.55, 0.32, '#1f6b3a', '#c8102e'], [-0.2, 0.95, 0.24, '#f4f1ea', '#c8102e']]) {
     const gift = new THREE.Group();
@@ -354,40 +382,82 @@ function hero() {
     gift.traverse((o) => (o.castShadow = true));
     world.add(gift);
   }
-  world.position.y = 0.04;
   scene.add(world);
 
-  const FLAKES = 650;
+  const FLAKES = 900;
   const pos = new Float32Array(FLAKES * 3), speed = new Float32Array(FLAKES);
   for (let i = 0; i < FLAKES; i++) {
-    pos.set([(Math.random() - 0.5) * 8, Math.random() * 5, (Math.random() - 0.5) * 6], i * 3);
+    pos.set([(Math.random() - 0.5) * 12, Math.random() * 6, (Math.random() - 0.5) * 12], i * 3);
     speed[i] = 0.2 + Math.random() * 0.35;
   }
   const flakeGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3));
   scene.add(new THREE.Points(flakeGeo, new THREE.PointsMaterial({ size: 0.05, map: GLOW, transparent: true, depthWrite: false, color: '#ffffff' })));
 
-  camera.fov = 30;
-  camera.position.set(0, 2.3, 7.2);
-  camera.lookAt(0, 1.25, 0);
-  fitOnResize(renderer, camera, canvas.parentElement);
+  // Wide screens: tree sits right of the text. Tall screens: tree sits below it.
+  new ResizeObserver(() => {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    portrait = w < h;
+    if (w > h * 1.1) camera.setViewOffset(w, h, -w * 0.2, 0, w, h);
+    else camera.setViewOffset(w, h, 0, -h * 0.14, w, h);
+  }).observe(canvas);
+
+  let portrait = false;
+  const scrolly = !reduced;
+  if (scrolly) document.documentElement.classList.add('scrolly');
+  const progress = () => {
+    const r = story.getBoundingClientRect();
+    return THREE.MathUtils.clamp(-r.top / (r.height - innerHeight), 0, 1);
+  };
+  let p = scrolly ? progress() : 1;
+
+  // Text chapters cross-fade as the story scrolls; the sky turns to night when the lights come on.
+  const layout = () => {
+    const n = chapters.length - 1;
+    chapters.forEach((c, i) => {
+      const d = p * n - i;
+      const o = THREE.MathUtils.clamp(1 - Math.abs(d) * 1.8, 0, 1);
+      c.style.opacity = o;
+      c.style.transform = `translateY(${(-d * 60).toFixed(1)}px)`;
+      c.style.visibility = o > 0.01 ? 'visible' : 'hidden';
+    });
+    story.style.setProperty('--night', smooth(0.4, 0.52, p).toFixed(3)); // quick, so red and night never mix into brown for long
+    if (cue) cue.style.opacity = Math.max(0, 1 - p * 12);
+  };
+  if (scrolly) layout();
 
   const clock = new THREE.Clock();
   const tick = () => {
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
-    if (!reduced) {
-      world.rotation.y += dt * 0.16;
+    if (scrolly) {
+      p += (progress() - p) * Math.min(1, dt * 7); // ease toward the scroll position so wheel steps glide
+      layout();
       for (let i = 0; i < FLAKES; i++) {
         let y = pos[i * 3 + 1] - speed[i] * dt;
-        if (y < 0) y += 5;
+        if (y < 0) y += 6;
         pos[i * 3 + 1] = y;
         pos[i * 3] += Math.sin(t + i) * dt * 0.08;
       }
       flakeGeo.attributes.position.needsUpdate = true;
     }
-    updateLights(tree, t);
+    // Story beats: 0–.35 ornaments pop on · .4–.62 lights climb the tree · .62–.78 the star drops in · then pull back.
+    balls.forEach((b, i) => b.scale.setScalar(backOut(smooth(0.12 + i * 0.012, 0.24 + i * 0.012, p))));
+    star.position.y = starY + (1 - smooth(0.62, 0.78, p)) * 1.6;
+    star.userData.glow.position.y = star.position.y;
+    star.visible = star.userData.glow.visible = p > 0.6; // hidden until it starts to drop
+    star.rotation.y = (1 - smooth(0.62, 0.78, p)) * TAU;
+    updateLights(tree, t, (p - 0.4) / 0.22);
+
+    const az = -0.5 + p * TAU * 0.55 + (scrolly ? t * 0.03 : 0);
+    const dist = (THREE.MathUtils.lerp(8.2, 5.6, smooth(0, 0.5, p)) + smooth(0.84, 1, p) * 1.6) * (portrait ? 1.55 : 1);
+    const lift = smooth(0.6, 0.78, p) - smooth(0.84, 1, p);
+    camera.position.set(Math.sin(az) * dist, THREE.MathUtils.lerp(2.5, 1.7, smooth(0, 0.5, p)) + lift * 0.5, Math.cos(az) * dist);
+    camera.lookAt(0, 1.35 + lift * 0.4, 0);
     renderer.render(scene, camera);
   };
-  // Only animate while the hero is on screen and no dialog covers it.
+  // Only animate while the story is on screen and no dialog covers it.
   let visible = true;
   const sync = () => renderer.setAnimationLoop(visible && !document.querySelector('dialog[open]') ? tick : null);
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; sync(); }).observe(canvas);

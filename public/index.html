@@ -25,22 +25,46 @@
 
   <div class="snow" aria-hidden="true"></div>
 
-  <header class="hero">
-    <ul class="lights" aria-hidden="true"></ul>
-    <div class="hero-inner">
-      <div class="hero-copy">
-        <h1>Шинэ жилийн<br><span>гар урлал</span></h1>
-        <p class="lead">Гараар, хайраар хийсэн ширээний бяцхан гацуур, хаалганы чимэглэл. Танай гэрт шинэ жилийн дулаан уур амьсгал авчирна.</p>
-        <a class="btn" href="#products">Бүтээгдэхүүн үзэх</a>
-        <p class="ship-note"><svg class="icon"><use href="#i-truck"/></svg> Хүргэлт 7,000₮ · <b>50,000₮-с дээш үнэгүй</b></p>
-      </div>
-      <div class="hero-stage" aria-hidden="true">
-        <img class="fallback" src="img/tree.svg" alt="">
-        <canvas id="heroCanvas"></canvas>
-      </div>
+  <!-- Scroll story: the tall section pins the 3D tree while scrolling decorates it (see three-scene.js hero()). -->
+  <header class="story" id="story">
+    <div class="story-pin">
+      <ul class="lights" aria-hidden="true"></ul>
+      <img class="fallback" src="img/tree.svg" alt="" aria-hidden="true">
+      <canvas id="heroCanvas" aria-hidden="true"></canvas>
+
+      <section class="chapter">
+        <div class="chapter-text">
+          <h1>Шинэ жилийн<br><span>гар урлал</span></h1>
+          <p class="lead">Гараар, хайраар хийсэн ширээний бяцхан гацуур, хаалганы чимэглэл. Танай гэрт шинэ жилийн дулаан уур амьсгал авчирна.</p>
+          <a class="btn" href="#products">Бүтээгдэхүүн үзэх</a>
+          <p class="ship-note"><svg class="icon"><use href="#i-truck"/></svg> Хүргэлт 7,000₮ · <b>50,000₮-с дээш үнэгүй</b></p>
+        </div>
+      </section>
+      <section class="chapter" aria-hidden="true">
+        <div class="chapter-text">
+          <h2>Чимэглэл бүр<br><span>гараар</span></h2>
+          <p class="lead">Бөмбөлөг, тууз, цас бүрийг нэг бүрчлэн сонгож, гараараа уяж хийдэг.</p>
+        </div>
+      </section>
+      <section class="chapter" aria-hidden="true">
+        <div class="chapter-text">
+          <h2>Гэрлээ<br><span>асаая</span></h2>
+          <p class="lead">Шөнө болоход гэрлүүд нь гэрийг тань дулаахан гэрэлтүүлнэ.</p>
+        </div>
+      </section>
+      <section class="chapter">
+        <div class="chapter-text">
+          <h2>Танай гэрт<br><span>бэлэн</span></h2>
+          <p class="lead">Ширээний гацуур, хаалганы чимэглэлээ сонгоорой. 50,000₮-с дээш захиалгад хүргэлт үнэгүй.</p>
+          <a class="btn" href="#products">Бүтээгдэхүүн үзэх</a>
+        </div>
+      </section>
+
+      <p class="scroll-cue" aria-hidden="true">Гүйлгээд гацуураа чимэглээрэй
+        <svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14m0 0-6-6m6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></p>
     </div>
-    <div class="hills" aria-hidden="true"></div>
   </header>
+  <div class="hills" aria-hidden="true"></div>
 
   <button class="cart-fab" id="openCart" aria-label="Сагс нээх">
     <svg class="icon"><use href="#i-cart"/></svg> <span>Сагс</span> <b id="cartCount">0</b>
