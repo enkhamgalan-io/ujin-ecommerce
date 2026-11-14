@@ -11,6 +11,15 @@
         ],
         "createdAt": "2026-11-10T13:08:27.455Z",
         "reason": "user requested twinkling string lights ('Гэрэл асаж унтарсан байя'); the colored glow on .lights li is the lit-bulb effect itself"
+      },
+      {
+        "rule": "icon-tile-stack",
+        "value": "*",
+        "files": [
+          "public/index.html"
+        ],
+        "createdAt": "2026-11-14T14:40:55.528Z",
+        "reason": "agent triage: the only icon-in-a-tile before a heading is the 3D viewer dialog's close button (.viewer-info .close), absolutely positioned top-right; it is a control, not a feature-card icon"
       }
     ]
   }
