@@ -20,6 +20,8 @@
     <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 0v9m0 0 8-4.5M12 12l-8-4.5M12 12v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
     <symbol id="i-truck" viewBox="0 0 24 24"><path d="M2 6h11v10H2zM13 9h4l4 4v3h-8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="6" cy="18" r="2" fill="currentColor"/><circle cx="17" cy="18" r="2" fill="currentColor"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   </svg>
 
@@ -38,12 +40,19 @@
           <p class="lead">Гараар, хайраар хийсэн ширээний бяцхан гацуур, хаалганы чимэглэл. Танай гэрт шинэ жилийн дулаан уур амьсгал авчирна.</p>
           <a class="btn" href="#products">Бүтээгдэхүүн үзэх</a>
           <p class="ship-note"><svg class="icon"><use href="#i-truck"/></svg> Хүргэлт 7,000₮ · <b>50,000₮-с дээш үнэгүй</b></p>
+          <p class="countdown" id="countdown"></p>
         </div>
       </section>
       <section class="chapter" aria-hidden="true">
         <div class="chapter-text">
           <h2>Чимэглэл бүр<br><span>гараар</span></h2>
           <p class="lead">Бөмбөлөг, тууз, цас бүрийг нэг бүрчлэн сонгож, гараараа уяж хийдэг.</p>
+        </div>
+      </section>
+      <section class="chapter" aria-hidden="true">
+        <div class="chapter-text">
+          <h2>Хаалгандаа<br><span>хэлхээ</span></h2>
+          <p class="lead">Нарсны мөчир, улаан жимс, алтан хонхтой хэлхээ зочдыг тань угтана.</p>
         </div>
       </section>
       <section class="chapter" aria-hidden="true">
@@ -66,6 +75,9 @@
   </header>
   <div class="hills" aria-hidden="true"></div>
 
+  <button class="sound-toggle" id="soundBtn" aria-pressed="true" aria-label="Хонхны дуу">
+    <svg class="icon on"><use href="#i-sound"/></svg><svg class="icon off"><use href="#i-mute"/></svg>
+  </button>
   <button class="cart-fab" id="openCart" aria-label="Сагс нээх">
     <svg class="icon"><use href="#i-cart"/></svg> <span>Сагс</span> <b id="cartCount">0</b>
   </button>

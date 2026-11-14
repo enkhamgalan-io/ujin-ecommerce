@@ -38,5 +38,12 @@
 
   const money = (n) => n.toLocaleString('en-US') + '₮';
 
-  root.SHOP = { PRODUCTS, SHIPPING_FEE, FREE_SHIPPING_FROM, calcTotals, money, picture };
+  // Whole days from `d` (local time) until 1 January; 0 on New Year's Day itself.
+  function daysToNewYear(d = new Date()) {
+    if (d.getMonth() === 0 && d.getDate() === 1) return 0;
+    const today = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    return Math.round((new Date(d.getFullYear() + 1, 0, 1) - today) / 864e5);
+  }
+
+  root.SHOP = { PRODUCTS, SHIPPING_FEE, FREE_SHIPPING_FROM, calcTotals, money, picture, daysToNewYear };
 })(typeof window !== 'undefined' ? window : globalThis);

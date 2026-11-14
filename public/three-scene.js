@@ -177,6 +177,22 @@ function makeTree(m, rnd) {
   // snow lies along the top of branches, stretched in the branch direction
   const snow = [];
   if (m.snow) for (const br of branches) for (let t = 0.2; t < 0.95; t += 0.16) if (rnd() < m.snow * 1.5) snow.push({ p: at(br, t, new V()).add(new V(0, 0.026, 0)), a: br.a, s: br.len * (0.08 + 0.06 * rnd()) });
+  // `drift`: extra snow the scroll story reveals clump by clump (mesh.count grows with progress)
+  let drift = null;
+  if (m.drift) {
+    const pts = [];
+    for (const br of branches) for (let t = 0.15; t < 0.95; t += 0.1) if (rnd() < m.drift) pts.push({ p: at(br, t, new V()).add(new V(0, 0.03, 0)), a: br.a, s: br.len * (0.07 + 0.07 * rnd()) });
+    pts.sort(() => rnd() - 0.5);
+    drift = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshStandardMaterial({ color: '#f3f7fc', roughness: 0.95 }), pts.length);
+    pts.forEach(({ p, a, s }, i) => {
+      tmp.q.setFromAxisAngle(UP, -a);
+      drift.setMatrixAt(i, tmp.m.compose(p, tmp.q, tmp.s.set(s, 0.02, s * 0.5)));
+    });
+    drift.castShadow = true;
+    drift.userData.max = pts.length;
+    drift.count = 0;
+    g.add(drift);
+  }
   if (snow.length) {
     const sm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshStandardMaterial({ color: '#f3f7fc', roughness: 0.95 }), snow.length);
     snow.forEach(({ p, a, s }, i) => {
@@ -238,7 +254,7 @@ function makeTree(m, rnd) {
     lights.push({ mat, glow, phase: 0, order: 1, star: true });
   }
 
-  g.userData = { lights, balls, star, ground: true };
+  g.userData = { lights, balls, star, drift, ground: true };
   return g;
 }
 
@@ -607,6 +623,38 @@ function gallop(deer, phase, amount) {
   head.rotation.z = amount * 0.1 * Math.sin(phase + 0.8);
 }
 
+function makeGift(s, box, ribbon) {
+  const gift = new THREE.Group();
+  gift.add(new THREE.Mesh(new THREE.BoxGeometry(s, s * 0.85, s), new THREE.MeshPhysicalMaterial({ color: box, roughness: 0.45, clearcoat: 0.4 })));
+  const rib = new THREE.MeshStandardMaterial({ color: ribbon, metalness: 0.4, roughness: 0.3 });
+  gift.add(new THREE.Mesh(new THREE.BoxGeometry(s * 1.02, s * 0.87, s * 0.16), rib), new THREE.Mesh(new THREE.BoxGeometry(s * 0.16, s * 0.87, s * 1.02), rib));
+  gift.traverse((o) => (o.castShadow = true));
+  return gift;
+}
+
+// Red wooden sled on curled gold runners, loaded with presents. Faces +X like the reindeer.
+function makeSled() {
+  const sled = new THREE.Group();
+  const paint = new THREE.MeshPhysicalMaterial({ color: '#a3122a', roughness: 0.4, clearcoat: 0.6 });
+  const gold = new THREE.MeshStandardMaterial({ color: '#d9b45a', metalness: 1, roughness: 0.3 });
+  const box = (w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = true; return m; };
+  for (const side of [-1, 1]) {
+    const z = 0.17 * side;
+    const runner = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-0.45, 0.02], [0.25, 0.02], [0.42, 0.07], [0.47, 0.18], [0.4, 0.25], [0.34, 0.2]].map(([x, y]) => new THREE.Vector3(x, y, z))), 32, 0.013, 8), gold);
+    runner.castShadow = true;
+    sled.add(runner);
+    for (const x of [-0.3, 0.12]) sled.add(box(0.025, 0.12, 0.025, gold, x, 0.08, z));
+  }
+  sled.add(box(0.72, 0.16, 0.38, paint, -0.05, 0.2, 0), box(0.07, 0.3, 0.38, paint, -0.38, 0.33, 0), box(0.74, 0.02, 0.4, gold, -0.05, 0.285, 0));
+  for (const [s, c, r, x, y, z] of [[0.2, '#1f6b3a', '#c8102e', -0.18, 0.37, 0.06], [0.16, '#f4f1ea', '#c8102e', 0.08, 0.35, -0.08], [0.13, '#ffcc4d', '#b3122b', -0.08, 0.53, 0.02]]) {
+    const gift = makeGift(s, c, r);
+    gift.position.set(x, y, z);
+    gift.rotation.y = x * 3;
+    sled.add(gift);
+  }
+  return sled;
+}
+
 // ---------- Hero: scroll to decorate the tree ----------
 const smooth = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
 const backOut = (x) => (x <= 0 ? 0 : 1 + 2.70158 * (x - 1) ** 3 + 1.70158 * (x - 1) ** 2); // small overshoot as ornaments pop on
@@ -621,10 +669,10 @@ function hero() {
   ground.visible = false;
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 60);
   const world = new THREE.Group();
-  const tree = makeTree({ star: true, snow: 0.18, colors: ['#c8102e', '#ffd166', '#e9eef5'], pot: '#f4efe6' }, seeded(42));
+  const tree = makeTree({ star: true, snow: 0.12, drift: 0.55, colors: ['#c8102e', '#ffd166', '#e9eef5'], pot: '#f4efe6' }, seeded(42));
   tree.scale.setScalar(1.15);
   world.add(tree);
-  const { balls, star } = tree.userData;
+  const { balls, star, drift } = tree.userData;
   const starY = star.position.y;
 
   // Snowy ground that fades out at its edge, so it melts into the page background.
@@ -643,13 +691,9 @@ function hero() {
   world.add(snowGround);
 
   for (const [x, z, s, box, ribbon] of [[0.85, 0.5, 0.38, '#b3122b', '#ffcc4d'], [-0.8, 0.55, 0.32, '#1f6b3a', '#c8102e'], [-0.2, 0.95, 0.24, '#f4f1ea', '#c8102e']]) {
-    const gift = new THREE.Group();
-    gift.add(new THREE.Mesh(new THREE.BoxGeometry(s, s * 0.85, s), new THREE.MeshPhysicalMaterial({ color: box, roughness: 0.45, clearcoat: 0.4 })));
-    const rib = new THREE.MeshStandardMaterial({ color: ribbon, metalness: 0.4, roughness: 0.3 });
-    gift.add(new THREE.Mesh(new THREE.BoxGeometry(s * 1.02, s * 0.87, s * 0.16), rib), new THREE.Mesh(new THREE.BoxGeometry(s * 0.16, s * 0.87, s * 1.02), rib));
+    const gift = makeGift(s, box, ribbon);
     gift.position.set(x, s * 0.425, z);
     gift.rotation.y = x;
-    gift.traverse((o) => (o.castShadow = true));
     world.add(gift);
   }
   // A reindeer gallops around the tree, but only while the visitor scrolls.
@@ -658,6 +702,53 @@ function hero() {
   world.add(deer);
   const RUN_R = 1.95, STRIDE = 0.85;
   let lastAng = null, gait = 0, moving = 0;
+  // ...pulling a sled of presents a little way behind it on the same circle
+  const sled = makeSled();
+  world.add(sled);
+  const SLED_GAP = 0.95 / RUN_R; // radians behind the reindeer
+  const reinMat = new THREE.MeshStandardMaterial({ color: '#7a1020', roughness: 0.6 });
+  const reins = [-1, 1].map((side) => {
+    const r = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 1, 5), reinMat);
+    r.userData = { from: new THREE.Vector3(0.28, 0.66, 0.09 * side), to: new THREE.Vector3(0.44, 0.24, 0.15 * side) };
+    world.add(r);
+    return r;
+  });
+  const ra = new THREE.Vector3(), rb = new THREE.Vector3();
+
+  // Snow drifts that pile up on the ground as the story scrolls
+  const driftRnd = seeded(11);
+  const mounds = Array.from({ length: 12 }, () => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 10, 0, TAU, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#f4f7fb', roughness: 1 }));
+    const a = driftRnd() * TAU, r = 0.75 + driftRnd() * 2.6;
+    m.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    m.userData.size = [0.25 + driftRnd() * 0.35, 0.05 + driftRnd() * 0.09];
+    m.receiveShadow = true;
+    world.add(m);
+    return m;
+  });
+
+  // A door wreath hangs from a little wooden post beside the tree, facing where the camera is mid-story.
+  const AZ_MID = -0.5 + 0.5 * TAU * 0.55;
+  const toCam = new THREE.Vector3(Math.sin(AZ_MID), 0, Math.cos(AZ_MID)), right = new THREE.Vector3(Math.cos(AZ_MID), 0, -Math.sin(AZ_MID));
+  const post = new THREE.Group();
+  post.position.copy(right.multiplyScalar(-0.95).addScaledVector(toCam, 0.5)); // left of the tree on screen, clear of later camera angles
+  post.rotation.y = AZ_MID;
+  const timber = new THREE.MeshStandardMaterial({ color: '#5a3a24', roughness: 0.9 });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 1.9, 10), timber);
+  pole.position.set(-0.32, 0.95, -0.05);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.06), timber);
+  arm.position.set(-0.1, 1.82, -0.05);
+  const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.22, 0.008), new THREE.MeshStandardMaterial({ color: '#b3122b', roughness: 0.4 }));
+  ribbon.position.set(0, 1.7, 0);
+  for (const o of [pole, arm, ribbon]) o.castShadow = true;
+  const wreath = makeWreath({ snow: 0.15, bell: true, berries: 10, cones: 3, lights: true }, seeded(5));
+  const wreathHolder = new THREE.Group();
+  wreathHolder.position.y = 1.31;
+  wreath.position.y = 0;
+  wreath.scale.setScalar(0.42);
+  wreathHolder.add(wreath);
+  post.add(pole, arm, ribbon, wreathHolder);
+  world.add(post);
   scene.add(world);
 
   const FLAKES = 900;
@@ -699,7 +790,7 @@ function hero() {
       c.style.transform = `translateY(${(-d * 60).toFixed(1)}px)`;
       c.style.visibility = o > 0.01 ? 'visible' : 'hidden';
     });
-    story.style.setProperty('--night', smooth(0.4, 0.52, p).toFixed(3)); // quick, so red and night never mix into brown for long
+    story.style.setProperty('--night', smooth(0.5, 0.62, p).toFixed(3)); // quick, so red and night never mix into brown for long
     if (cue) cue.style.opacity = Math.max(0, 1 - p * 12);
   };
   if (scrolly) layout();
@@ -718,13 +809,27 @@ function hero() {
       }
       flakeGeo.attributes.position.needsUpdate = true;
     }
-    // Story beats: 0–.35 ornaments pop on · .4–.62 lights climb the tree · .62–.78 the star drops in · then pull back.
-    balls.forEach((b, i) => b.scale.setScalar(backOut(smooth(0.12 + i * 0.012, 0.24 + i * 0.012, p))));
-    star.position.y = starY + (1 - smooth(0.62, 0.78, p)) * 1.6;
+    // Story beats: .1–.35 ornaments pop on · .36–.48 the wreath swings in · .55–.75 lights climb the tree
+    // · .76–.88 the star drops in · then pull back. Snow piles up the whole way.
+    balls.forEach((b, i) => b.scale.setScalar(backOut(smooth(0.1 + i * 0.01, 0.2 + i * 0.01, p))));
+    const w = smooth(0.36, 0.48, p);
+    wreathHolder.scale.setScalar(backOut(w));
+    wreathHolder.rotation.y = (1 - w) * TAU;
+    wreathHolder.rotation.z = scrolly ? Math.sin(t * 1.3) * 0.04 * w : 0; // sways on its ribbon
+    ribbon.visible = w > 0.02;
+    updateLights(wreath, t, (p - 0.55) / 0.2);
+    star.position.y = starY + (1 - smooth(0.76, 0.88, p)) * 1.6;
     star.userData.glow.position.y = star.position.y;
-    star.visible = star.userData.glow.visible = p > 0.6; // hidden until it starts to drop
-    star.rotation.y = (1 - smooth(0.62, 0.78, p)) * TAU;
-    updateLights(tree, t, (p - 0.4) / 0.22);
+    star.visible = star.userData.glow.visible = p > 0.74; // hidden until it starts to drop
+    star.rotation.y = (1 - smooth(0.76, 0.88, p)) * TAU;
+    updateLights(tree, t, (p - 0.55) / 0.2);
+    const snowfall = smooth(0.03, 0.95, p);
+    drift.count = Math.floor(drift.userData.max * snowfall);
+    for (const m of mounds) {
+      const [r, h] = m.userData.size, k = 0.15 + 0.85 * snowfall;
+      m.scale.set(r * k, h * k, r * k);
+      m.position.y = -0.45 * h * k; // half-buried so the drift's edge melts into the ground
+    }
 
     const ang = 1.5 - p * TAU * 1.6; // starts in front of the tree, then laps it against the camera's orbit
     deer.position.set(Math.cos(ang) * RUN_R, 0, Math.sin(ang) * RUN_R);
@@ -734,10 +839,23 @@ function hero() {
     gait += (step * RUN_R / STRIDE) * TAU; // legs advance with distance run, so they stop when scrolling stops
     moving += ((step > 1e-4 ? 1 : 0) - moving) * Math.min(1, dt * 6);
     gallop(deer, gait, moving);
+    const sa = ang + SLED_GAP;
+    sled.position.set(Math.cos(sa) * RUN_R, 0, Math.sin(sa) * RUN_R);
+    sled.rotation.y = Math.PI / 2 - sa;
+    sled.rotation.z = moving * 0.03 * Math.sin(gait * 0.5); // rocks over the snow
+    deer.updateMatrixWorld();
+    sled.updateMatrixWorld();
+    for (const r of reins) {
+      deer.localToWorld(ra.copy(r.userData.from));
+      sled.localToWorld(rb.copy(r.userData.to));
+      r.position.copy(ra).add(rb).multiplyScalar(0.5);
+      r.scale.y = ra.distanceTo(rb);
+      r.quaternion.setFromUnitVectors(UP, rb.sub(ra).normalize());
+    }
 
     const az = -0.5 + p * TAU * 0.55 + (scrolly ? t * 0.03 : 0);
-    const dist = (THREE.MathUtils.lerp(8.2, 5.6, smooth(0, 0.5, p)) + smooth(0.84, 1, p) * 1.6) * (portrait ? 1.55 : 1);
-    const lift = smooth(0.6, 0.78, p) - smooth(0.84, 1, p);
+    const dist = (THREE.MathUtils.lerp(8.2, 5.6, smooth(0, 0.5, p)) + smooth(0.88, 1, p) * 1.6) * (portrait ? 1.55 : 1);
+    const lift = smooth(0.74, 0.88, p) - smooth(0.88, 1, p);
     camera.position.set(Math.sin(az) * dist, THREE.MathUtils.lerp(2.5, 1.7, smooth(0, 0.5, p)) + lift * 0.5, Math.cos(az) * dist);
     camera.lookAt(0, 1.35 + lift * 0.4, 0);
     renderer.render(scene, camera);

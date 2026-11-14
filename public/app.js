@@ -1,4 +1,4 @@
-const { PRODUCTS, FREE_SHIPPING_FROM, calcTotals, money, picture } = window.SHOP;
+const { PRODUCTS, FREE_SHIPPING_FROM, calcTotals, money, picture, daysToNewYear } = window.SHOP;
 const $ = (id) => document.getElementById(id);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -24,6 +24,36 @@ for (let i = 0; i < 40; i++) {
   snow.append(f);
 }
 
+// ---------- New Year countdown ----------
+const days = daysToNewYear();
+$('countdown').innerHTML = days ? `Шинэ жил болоход <b>${days}</b> өдөр үлдлээ` : '<b>Шинэ оны мэнд хүргэе!</b>';
+
+// ---------- Bell sound when adding to the cart (synthesised, no audio file) ----------
+let audio;
+const soundOn = () => localStorage.getItem('sound') !== 'off';
+function bell() {
+  if (!soundOn()) return;
+  audio ||= new AudioContext();
+  const now = audio.currentTime;
+  // two quick jingle-bell strikes; inharmonic partials give the metallic ring
+  for (const [at, base] of [[0, 1568], [0.11, 2093]]) {
+    for (const [ratio, level] of [[1, 0.3], [2.76, 0.14], [5.4, 0.07], [8.93, 0.04]]) {
+      const osc = audio.createOscillator(), gain = audio.createGain();
+      osc.frequency.value = base * ratio;
+      gain.gain.setValueAtTime(0, now + at);
+      gain.gain.linearRampToValueAtTime(level, now + at + 0.005);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + at + 0.9 / ratio ** 0.3);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(now + at);
+      osc.stop(now + at + 1);
+    }
+  }
+}
+const soundBtn = $('soundBtn');
+const showSound = () => soundBtn.setAttribute('aria-pressed', String(soundOn()));
+soundBtn.onclick = () => { localStorage.setItem('sound', soundOn() ? 'off' : 'on'); showSound(); bell(); };
+showSound();
+
 // ---------- Cart state (saved in the browser) ----------
 let cart = [];
 try { cart = JSON.parse(localStorage.getItem('cart')) || []; calcTotals(cart); } catch { cart = []; } // drop carts with removed products
@@ -33,6 +63,7 @@ function add(id) {
   const line = cart.find((l) => l.id === id);
   if (line) line.qty = Math.min(99, line.qty + 1); else cart.push({ id, qty: 1 });
   save(); render();
+  bell();
   const fab = $('openCart');
   fab.classList.remove('bump'); void fab.offsetWidth; fab.classList.add('bump');
 }

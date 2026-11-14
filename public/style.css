@@ -125,6 +125,19 @@ main > .sub { text-align: center; margin: -6px 0 34px; color: var(--ink-soft); }
 .has-3d .view3d { display: inline-flex; }
 .view3d:hover { background: var(--green-deep); transform: translateY(-1px); }
 
+.countdown { margin: 14px 0 0; font-weight: 700; text-shadow: none; }
+.countdown b { font: 800 1.35rem 'Rubik', sans-serif; color: var(--gold); }
+
+/* ---------- Sound toggle ---------- */
+.sound-toggle {
+  position: fixed; right: 20px; bottom: 86px; z-index: 60; width: 46px; height: 46px; display: grid; place-items: center;
+  border: 0; border-radius: 14px; cursor: pointer; color: #fff; background: var(--knit), var(--green);
+  box-shadow: 0 10px 22px -10px rgba(14,68,32,.75);
+}
+.sound-toggle .icon { width: 22px; height: 22px; }
+.sound-toggle[aria-pressed="true"] .off, .sound-toggle[aria-pressed="false"] .on { display: none; }
+.sound-toggle[aria-pressed="false"] { background: var(--knit), #5d6b62; }
+
 /* ---------- Cart button ---------- */
 .cart-fab {
   position: fixed; right: 20px; bottom: 20px; z-index: 60; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
