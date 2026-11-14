@@ -420,65 +420,171 @@ function fitOnResize(renderer, camera, el) {
 }
 
 // ---------- Reindeer ----------
-// Faces +X with hooves at y=0. Legs are hip → knee chains so gallop() can swing them.
-function makeReindeer() {
-  const fur = new THREE.MeshStandardMaterial({ color: '#7b5434', roughness: 0.85 });
-  const furDark = new THREE.MeshStandardMaterial({ color: '#4a3020', roughness: 0.9 });
-  const cream = new THREE.MeshStandardMaterial({ color: '#efe4d2', roughness: 0.9 });
-  const hoofMat = new THREE.MeshStandardMaterial({ color: '#1e1610', roughness: 0.6 });
-  const antlerMat = new THREE.MeshStandardMaterial({ color: '#d9c4a0', roughness: 0.7 });
-  const mesh = (geo, mat, x = 0, y = 0, z = 0) => {
-    const o = new THREE.Mesh(geo, mat);
-    o.position.set(x, y, z);
-    o.castShadow = true;
-    return o;
+// Body, neck and head are lofted from elliptical rings and then covered in instanced hair strands,
+// so the coat reads as fur rather than a smooth sculpted surface. Faces +X, hooves at y=0.
+const lerp = THREE.MathUtils.lerp;
+const ringPoint = (r, v, out) => out.copy(r.c).addScaledVector(r.N, Math.cos(v) * r.ry).addScaledVector(r.B, Math.sin(v) * r.rz);
+
+// stations: [[x, y, ry, rz]] along the part; v=0 is the top of each ring, v=π the underside.
+function loft(stations, coat, rnd, segs = 28) {
+  const V = THREE.Vector3;
+  const rings = stations.map(([x, y, ry, rz]) => ({ c: new V(x, y, 0), ry, rz }));
+  rings.forEach((r, i) => {
+    r.T = new V().subVectors(rings[Math.min(rings.length - 1, i + 1)].c, rings[Math.max(0, i - 1)].c).normalize();
+    r.N = new V(0, 1, 0).addScaledVector(r.T, -r.T.y).normalize();
+    r.B = new V().crossVectors(r.T, r.N);
+  });
+  const pos = [], col = [], idx = [], p = new V();
+  rings.forEach((r, i) => {
+    for (let j = 0; j <= segs; j++) {
+      const v = (j / segs) * TAU;
+      pos.push(...ringPoint(r, v, p).toArray());
+      col.push(...coat(i / (rings.length - 1), v, rnd).multiplyScalar(0.75).toArray()); // under-fur, a shade darker
+    }
+  });
+  for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < segs; j++) {
+    const a0 = i * (segs + 1) + j, b0 = a0 + segs + 1;
+    idx.push(a0, a0 + 1, b0, b0, a0 + 1, b0 + 1);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const skin = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }));
+  skin.castShadow = true;
+
+  // area-weighted random point on the surface, with its outward normal and the part's direction
+  const cum = [];
+  let total = 0;
+  for (let i = 0; i < rings.length - 1; i++) {
+    total += rings[i].c.distanceTo(rings[i + 1].c) * (rings[i].ry + rings[i].rz + rings[i + 1].ry + rings[i + 1].rz);
+    cum.push(total);
+  }
+  const sample = () => {
+    const x = rnd() * total;
+    const i = Math.max(0, cum.findIndex((c) => c >= x));
+    const f = rnd(), v = rnd() * TAU, a = rings[i], b = rings[i + 1];
+    const r = { c: a.c.clone().lerp(b.c, f), ry: lerp(a.ry, b.ry, f), rz: lerp(a.rz, b.rz, f), N: a.N.clone().lerp(b.N, f).normalize(), B: a.B.clone().lerp(b.B, f).normalize() };
+    const T = a.T.clone().lerp(b.T, f).normalize();
+    const n = new V().addScaledVector(r.N, Math.cos(v) / r.ry).addScaledVector(r.B, Math.sin(v) / r.rz).normalize();
+    return { p: ringPoint(r, v, new V()), n, T, v, s: (i + f) / (rings.length - 1) };
   };
+  return { skin, sample };
+}
+
+// Hair strands lie back along the part (toward the rump) and droop a little; length and colour come from the region.
+function fur(part, count, coat, hair, rnd) {
+  const geo = new THREE.ConeGeometry(0.0042, 1, 3);
+  geo.translate(0, 0.5, 0);
+  const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 1 }), count);
+  const jit = new THREE.Vector3();
+  for (let i = 0; i < count; i++) {
+    const { p, n, T, v, s } = part.sample();
+    const len = hair(s, v) * (0.7 + 0.6 * rnd());
+    jit.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(0.35);
+    tmp.d.copy(n).multiplyScalar(0.45).addScaledVector(T, -0.85).add(jit);
+    tmp.d.y -= len > 0.06 ? 0.9 : 0.15; // long mane hair hangs
+    tmp.q.setFromUnitVectors(UP, tmp.d.normalize());
+    mesh.setMatrixAt(i, tmp.m.compose(p, tmp.q, tmp.s.set(1, len, 1)));
+    mesh.setColorAt(i, coat(s, v, rnd));
+  }
+  mesh.castShadow = true;
+  return mesh;
+}
+
+// Tapered tube: thick at the antler base, fine at the tip.
+function taperTube(points, r0, r1, mat) {
+  const curve = new THREE.CatmullRomCurve3(points);
+  const N = 16, R = 6;
+  const geo = new THREE.TubeGeometry(curve, N, 1, R);
+  const pos = geo.attributes.position, c = new THREE.Vector3(), v = new THREE.Vector3();
+  for (let i = 0; i <= N; i++) {
+    curve.getPointAt(i / N, c);
+    const r = lerp(r0, r1, i / N);
+    for (let j = 0; j <= R; j++) {
+      const k = i * (R + 1) + j;
+      v.fromBufferAttribute(pos, k).sub(c).multiplyScalar(r).add(c);
+      pos.setXYZ(k, v.x, v.y, v.z);
+    }
+  }
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, mat);
+  m.castShadow = true;
+  return m;
+}
+
+function makeReindeer() {
+  const rnd = seeded(7);
+  const C = (h, s, l) => new THREE.Color().setHSL(h, s, Math.min(1, Math.max(0, l + (rnd() - 0.5) * 0.06)));
   const deer = new THREE.Group();
   const body = new THREE.Group(); // bobs and rocks while galloping
   deer.add(body);
 
-  const torso = mesh(new THREE.CapsuleGeometry(0.15, 0.42, 8, 16), fur, 0, 0.62, 0);
-  torso.rotation.z = Math.PI / 2;
-  const chest = mesh(new THREE.SphereGeometry(0.13, 16, 12), cream, 0.27, 0.6, 0);
-  chest.scale.set(0.8, 1, 0.95);
-  const tail = mesh(new THREE.SphereGeometry(0.06, 12, 8), cream, -0.37, 0.7, 0);
-  const neck = mesh(new THREE.CapsuleGeometry(0.075, 0.2, 6, 12), fur, 0.34, 0.8, 0);
-  neck.rotation.z = -0.75;
-  body.add(torso, chest, tail, neck);
+  // dark back, brown flanks, pale belly, white rump
+  const bodyCoat = (s, v) => Math.cos(v) < -0.45 ? C(0.09, 0.15, 0.6) : s < 0.12 && Math.cos(v) < 0.5 ? C(0.1, 0.08, 0.8) : Math.cos(v) > 0.5 ? C(0.065, 0.42, 0.11) : C(0.07, 0.38, 0.19);
+  const torso = loft([[-0.45, 0.66, 0.02, 0.02], [-0.43, 0.67, 0.1, 0.09], [-0.36, 0.67, 0.14, 0.12], [-0.24, 0.65, 0.15, 0.135], [-0.1, 0.64, 0.155, 0.14], [0.04, 0.66, 0.165, 0.14], [0.18, 0.69, 0.17, 0.135], [0.3, 0.68, 0.15, 0.12], [0.38, 0.66, 0.11, 0.09], [0.41, 0.66, 0.02, 0.02]], bodyCoat, rnd);
+  body.add(torso.skin, fur(torso, 12000, bodyCoat, (s, v) => (s < 0.1 ? 0.04 : 0.022), rnd));
+
+  // pale neck with a long cream mane hanging underneath
+  const neckCoat = (s, v) => (Math.cos(v) < 0.1 ? C(0.1, 0.12, 0.74) : C(0.075, 0.24, 0.36));
+  const neck = loft([[0.24, 0.7, 0.12, 0.1], [0.33, 0.8, 0.1, 0.085], [0.41, 0.9, 0.085, 0.072], [0.47, 0.98, 0.072, 0.062], [0.5, 1.01, 0.02, 0.02]], neckCoat, rnd);
+  body.add(neck.skin, fur(neck, 3500, neckCoat, (s, v) => (Math.cos(v) < 0 ? 0.085 * (1 - s * 0.5) : 0.035), rnd));
 
   const head = new THREE.Group();
-  head.position.set(0.45, 0.95, 0);
-  head.rotation.z = -0.3;
-  const skull = mesh(new THREE.CapsuleGeometry(0.065, 0.12, 6, 12), fur, 0.05, 0, 0);
-  skull.rotation.z = Math.PI / 2;
-  const snout = mesh(new THREE.SphereGeometry(0.048, 12, 10), furDark, 0.15, -0.02, 0);
-  const nose = mesh(new THREE.SphereGeometry(0.03, 14, 10), new THREE.MeshStandardMaterial({ color: '#e0141e', emissive: '#ff2020', emissiveIntensity: 0.35, roughness: 0.3 }), 0.195, -0.01, 0);
-  head.add(skull, snout, nose);
+  head.position.set(0.47, 1.0, 0);
+  const headCoat = (s) => (s > 0.75 ? C(0.07, 0.18, 0.32) : C(0.07, 0.3, 0.23));
+  const skull = loft([[-0.03, 0.03, 0.02, 0.02], [-0.01, 0.03, 0.068, 0.064], [0.05, 0.02, 0.074, 0.07], [0.12, -0.01, 0.06, 0.055], [0.18, -0.05, 0.045, 0.042], [0.22, -0.07, 0.035, 0.033], [0.235, -0.075, 0.01, 0.01]], headCoat, rnd);
+  head.add(skull.skin, fur(skull, 1500, headCoat, () => 0.013, rnd));
+  const dark = new THREE.MeshPhysicalMaterial({ color: '#141010', roughness: 0.35, clearcoat: 0.6 });
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 12), dark);
+  nose.position.set(0.228, -0.068, 0);
+  nose.scale.set(0.7, 0.8, 1);
+  head.add(nose);
+  const velvet = new THREE.MeshStandardMaterial({ color: '#5e4634', roughness: 1 });
+  const P = (x, y, z) => new THREE.Vector3(x, y, z);
   for (const side of [-1, 1]) {
-    head.add(mesh(new THREE.SphereGeometry(0.014, 8, 6), hoofMat, 0.07, 0.035, 0.055 * side));
-    const ear = mesh(new THREE.ConeGeometry(0.03, 0.09, 8), fur, -0.02, 0.06, 0.075 * side);
-    ear.rotation.x = 1 * side;
-    head.add(ear);
-    // branched antler: a curved main beam with two tines
-    const beam = [[0, 0, 0], [-0.04, 0.12, 0.05], [-0.1, 0.22, 0.1], [-0.05, 0.33, 0.14], [0.03, 0.4, 0.12]].map(([x, y, z]) => new THREE.Vector3(x, y, z * side));
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.013, 12, 10), dark);
+    eye.position.set(0.075, 0.035, 0.058 * side);
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), new THREE.MeshStandardMaterial({ color: '#5b3d26', roughness: 1 }));
+    ear.scale.set(0.022, 0.06, 0.012);
+    ear.position.set(-0.01, 0.07, 0.07 * side);
+    ear.rotation.x = 0.9 * side;
+    head.add(eye, ear);
+    // antler: main beam sweeps back, up, then forward; tines taper to points. Only the left has a brow tine, like real reindeer.
+    const k = side < 0 ? 1 : 0.94;
+    const beam = [P(0, 0, 0), P(-0.05, 0.1 * k, 0.04), P(-0.12, 0.22 * k, 0.08), P(-0.12, 0.34 * k, 0.1), P(-0.06, 0.44 * k, 0.1), P(0.02, 0.5 * k, 0.08)].map((q) => q.setZ(q.z * side));
     const antler = new THREE.Group();
-    antler.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(beam), 16, 0.013, 6), antlerMat));
-    for (const [from, to] of [[beam[1], [0.06, 0.2, 0.06]], [beam[2], [0.0, 0.31, 0.07]], [beam[3], [-0.13, 0.42, 0.16]]]) {
-      antler.add(mesh(new THREE.TubeGeometry(new THREE.LineCurve3(from, new THREE.Vector3(to[0], to[1], to[2] * side)), 2, 0.009, 5), antlerMat));
-    }
-    antler.position.set(-0.01, 0.06, 0.035 * side);
+    antler.add(taperTube(beam, 0.016, 0.005, velvet));
+    const tines = [[beam[2], P(0, 0.3 * k, 0.12 * side), P(0.04, 0.36 * k, 0.11 * side)], [beam[4], P(-0.12, 0.53 * k, 0.13 * side)], [beam[4], P(0, 0.52 * k, 0.04 * side), P(0.06, 0.57 * k, 0.03 * side)]];
+    if (side < 0) tines.push([beam[1], P(0.03, 0.13, 0.04 * side), P(0.1, 0.14, 0.02 * side)]);
+    for (const pts of tines) antler.add(taperTube(pts.map((q) => q.clone()), 0.009, 0.003, velvet));
+    antler.position.set(0, 0.06, 0.035 * side);
     head.add(antler);
   }
   body.add(head);
 
+  // legs: brown upper, dark lower, a white band above split hooves
+  const legBrown = new THREE.MeshStandardMaterial({ color: '#4b3221', roughness: 1 });
+  const legDark = new THREE.MeshStandardMaterial({ color: '#2e2017', roughness: 1 });
+  const sock = new THREE.MeshStandardMaterial({ color: '#e7dfd2', roughness: 1 });
+  const hoof = new THREE.MeshStandardMaterial({ color: '#16110d', roughness: 0.55 });
+  const cyl = (rt, rb, h, mat, y) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 10), mat); m.position.y = y; m.castShadow = true; return m; };
   const legs = [];
-  for (const [x, y, z, offset, hind] of [[0.22, 0.58, 0.08, 0, false], [0.22, 0.58, -0.08, 0.25, false], [-0.24, 0.6, 0.08, 0.55, true], [-0.24, 0.6, -0.08, 0.75, true]]) {
+  for (const [x, y, z, offset, hind] of [[0.24, 0.6, 0.075, 0, false], [0.24, 0.6, -0.075, 0.25, false], [-0.3, 0.62, 0.075, 0.55, true], [-0.3, 0.62, -0.075, 0.75, true]]) {
     const hip = new THREE.Group();
     hip.position.set(x, y, z);
-    hip.add(mesh(new THREE.CylinderGeometry(0.045, 0.03, 0.26, 10), fur, 0, -0.13, 0));
+    hip.add(cyl(0.064, 0.036, 0.3, legBrown, -0.15));
     const knee = new THREE.Group();
-    knee.position.y = -0.26;
-    knee.add(mesh(new THREE.CylinderGeometry(0.025, 0.02, 0.27, 8), furDark, 0, -0.135, 0), mesh(new THREE.CylinderGeometry(0.026, 0.03, 0.04, 10), hoofMat, 0, -0.28, 0));
+    knee.position.y = -0.3;
+    knee.add(cyl(0.03, 0.023, 0.24, legDark, -0.12), cyl(0.026, 0.026, 0.045, sock, -0.215));
+    for (const sz of [-1, 1]) { // cloven hoof
+      const h = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.04, 8, 1, false, 0, Math.PI), hoof);
+      h.position.set(0.004, -0.26, 0.004 * sz);
+      h.rotation.y = sz > 0 ? 0 : Math.PI;
+      h.castShadow = true;
+      knee.add(h);
+    }
     hip.add(knee);
     body.add(hip);
     legs.push({ hip, knee, offset: offset * TAU, hind });
@@ -487,7 +593,7 @@ function makeReindeer() {
   return deer;
 }
 
-// Rotary gallop: legs swing in sequence, knees tuck on the forward swing, body rocks.
+// Rotary gallop: legs swing in sequence, knees tuck on the forward swing, body rocks, head nods.
 // `amount` blends between standing (0) and full stride (1).
 function gallop(deer, phase, amount) {
   const { body, head, legs } = deer.userData;
@@ -498,7 +604,7 @@ function gallop(deer, phase, amount) {
   }
   body.position.y = amount * 0.05 * Math.abs(Math.sin(phase));
   body.rotation.z = amount * 0.08 * Math.sin(phase);
-  head.rotation.z = -0.3 + amount * 0.1 * Math.sin(phase + 0.8);
+  head.rotation.z = amount * 0.1 * Math.sin(phase + 0.8);
 }
 
 // ---------- Hero: scroll to decorate the tree ----------
