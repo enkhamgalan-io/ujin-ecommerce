@@ -419,6 +419,88 @@ function fitOnResize(renderer, camera, el) {
   }).observe(el);
 }
 
+// ---------- Reindeer ----------
+// Faces +X with hooves at y=0. Legs are hip → knee chains so gallop() can swing them.
+function makeReindeer() {
+  const fur = new THREE.MeshStandardMaterial({ color: '#7b5434', roughness: 0.85 });
+  const furDark = new THREE.MeshStandardMaterial({ color: '#4a3020', roughness: 0.9 });
+  const cream = new THREE.MeshStandardMaterial({ color: '#efe4d2', roughness: 0.9 });
+  const hoofMat = new THREE.MeshStandardMaterial({ color: '#1e1610', roughness: 0.6 });
+  const antlerMat = new THREE.MeshStandardMaterial({ color: '#d9c4a0', roughness: 0.7 });
+  const mesh = (geo, mat, x = 0, y = 0, z = 0) => {
+    const o = new THREE.Mesh(geo, mat);
+    o.position.set(x, y, z);
+    o.castShadow = true;
+    return o;
+  };
+  const deer = new THREE.Group();
+  const body = new THREE.Group(); // bobs and rocks while galloping
+  deer.add(body);
+
+  const torso = mesh(new THREE.CapsuleGeometry(0.15, 0.42, 8, 16), fur, 0, 0.62, 0);
+  torso.rotation.z = Math.PI / 2;
+  const chest = mesh(new THREE.SphereGeometry(0.13, 16, 12), cream, 0.27, 0.6, 0);
+  chest.scale.set(0.8, 1, 0.95);
+  const tail = mesh(new THREE.SphereGeometry(0.06, 12, 8), cream, -0.37, 0.7, 0);
+  const neck = mesh(new THREE.CapsuleGeometry(0.075, 0.2, 6, 12), fur, 0.34, 0.8, 0);
+  neck.rotation.z = -0.75;
+  body.add(torso, chest, tail, neck);
+
+  const head = new THREE.Group();
+  head.position.set(0.45, 0.95, 0);
+  head.rotation.z = -0.3;
+  const skull = mesh(new THREE.CapsuleGeometry(0.065, 0.12, 6, 12), fur, 0.05, 0, 0);
+  skull.rotation.z = Math.PI / 2;
+  const snout = mesh(new THREE.SphereGeometry(0.048, 12, 10), furDark, 0.15, -0.02, 0);
+  const nose = mesh(new THREE.SphereGeometry(0.03, 14, 10), new THREE.MeshStandardMaterial({ color: '#e0141e', emissive: '#ff2020', emissiveIntensity: 0.35, roughness: 0.3 }), 0.195, -0.01, 0);
+  head.add(skull, snout, nose);
+  for (const side of [-1, 1]) {
+    head.add(mesh(new THREE.SphereGeometry(0.014, 8, 6), hoofMat, 0.07, 0.035, 0.055 * side));
+    const ear = mesh(new THREE.ConeGeometry(0.03, 0.09, 8), fur, -0.02, 0.06, 0.075 * side);
+    ear.rotation.x = 1 * side;
+    head.add(ear);
+    // branched antler: a curved main beam with two tines
+    const beam = [[0, 0, 0], [-0.04, 0.12, 0.05], [-0.1, 0.22, 0.1], [-0.05, 0.33, 0.14], [0.03, 0.4, 0.12]].map(([x, y, z]) => new THREE.Vector3(x, y, z * side));
+    const antler = new THREE.Group();
+    antler.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(beam), 16, 0.013, 6), antlerMat));
+    for (const [from, to] of [[beam[1], [0.06, 0.2, 0.06]], [beam[2], [0.0, 0.31, 0.07]], [beam[3], [-0.13, 0.42, 0.16]]]) {
+      antler.add(mesh(new THREE.TubeGeometry(new THREE.LineCurve3(from, new THREE.Vector3(to[0], to[1], to[2] * side)), 2, 0.009, 5), antlerMat));
+    }
+    antler.position.set(-0.01, 0.06, 0.035 * side);
+    head.add(antler);
+  }
+  body.add(head);
+
+  const legs = [];
+  for (const [x, y, z, offset, hind] of [[0.22, 0.58, 0.08, 0, false], [0.22, 0.58, -0.08, 0.25, false], [-0.24, 0.6, 0.08, 0.55, true], [-0.24, 0.6, -0.08, 0.75, true]]) {
+    const hip = new THREE.Group();
+    hip.position.set(x, y, z);
+    hip.add(mesh(new THREE.CylinderGeometry(0.045, 0.03, 0.26, 10), fur, 0, -0.13, 0));
+    const knee = new THREE.Group();
+    knee.position.y = -0.26;
+    knee.add(mesh(new THREE.CylinderGeometry(0.025, 0.02, 0.27, 8), furDark, 0, -0.135, 0), mesh(new THREE.CylinderGeometry(0.026, 0.03, 0.04, 10), hoofMat, 0, -0.28, 0));
+    hip.add(knee);
+    body.add(hip);
+    legs.push({ hip, knee, offset: offset * TAU, hind });
+  }
+  deer.userData = { body, head, legs };
+  return deer;
+}
+
+// Rotary gallop: legs swing in sequence, knees tuck on the forward swing, body rocks.
+// `amount` blends between standing (0) and full stride (1).
+function gallop(deer, phase, amount) {
+  const { body, head, legs } = deer.userData;
+  for (const { hip, knee, offset, hind } of legs) {
+    const ph = phase + offset;
+    hip.rotation.z = amount * 0.65 * Math.sin(ph);
+    knee.rotation.z = amount * (hind ? 0.9 : -0.9) * Math.max(0, Math.sin(ph + 1.3));
+  }
+  body.position.y = amount * 0.05 * Math.abs(Math.sin(phase));
+  body.rotation.z = amount * 0.08 * Math.sin(phase);
+  head.rotation.z = -0.3 + amount * 0.1 * Math.sin(phase + 0.8);
+}
+
 // ---------- Hero: scroll to decorate the tree ----------
 const smooth = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
 const backOut = (x) => (x <= 0 ? 0 : 1 + 2.70158 * (x - 1) ** 3 + 1.70158 * (x - 1) ** 2); // small overshoot as ornaments pop on
@@ -464,6 +546,12 @@ function hero() {
     gift.traverse((o) => (o.castShadow = true));
     world.add(gift);
   }
+  // A reindeer gallops around the tree, but only while the visitor scrolls.
+  const deer = makeReindeer();
+  deer.scale.setScalar(1.1);
+  world.add(deer);
+  const RUN_R = 1.95, STRIDE = 0.85;
+  let lastAng = null, gait = 0, moving = 0;
   scene.add(world);
 
   const FLAKES = 900;
@@ -531,6 +619,15 @@ function hero() {
     star.visible = star.userData.glow.visible = p > 0.6; // hidden until it starts to drop
     star.rotation.y = (1 - smooth(0.62, 0.78, p)) * TAU;
     updateLights(tree, t, (p - 0.4) / 0.22);
+
+    const ang = 1.5 - p * TAU * 1.6; // starts in front of the tree, then laps it against the camera's orbit
+    deer.position.set(Math.cos(ang) * RUN_R, 0, Math.sin(ang) * RUN_R);
+    deer.rotation.y = Math.PI / 2 - ang; // face along the path
+    const step = lastAng === null ? 0 : Math.abs(ang - lastAng);
+    lastAng = ang;
+    gait += (step * RUN_R / STRIDE) * TAU; // legs advance with distance run, so they stop when scrolling stops
+    moving += ((step > 1e-4 ? 1 : 0) - moving) * Math.min(1, dt * 6);
+    gallop(deer, gait, moving);
 
     const az = -0.5 + p * TAU * 0.55 + (scrolly ? t * 0.03 : 0);
     const dist = (THREE.MathUtils.lerp(8.2, 5.6, smooth(0, 0.5, p)) + smooth(0.84, 1, p) * 1.6) * (portrait ? 1.55 : 1);
