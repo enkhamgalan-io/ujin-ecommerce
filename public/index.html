@@ -3,46 +3,82 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Шинэ жилийн гар урлал 🎄</title>
+  <title>Шинэ жилийн гар урлал</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@400;700&family=Neucha&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    } }
+  </script>
 </head>
 <body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-cart" viewBox="0 0 24 24"><path d="M3 4h2.2l2.1 10.2a1.6 1.6 0 0 0 1.6 1.3h7.9a1.6 1.6 0 0 0 1.6-1.2L20 8H6.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.5" cy="19.5" r="1.5" fill="currentColor"/><circle cx="17" cy="19.5" r="1.5" fill="currentColor"/></symbol>
+    <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 0v9m0 0 8-4.5M12 12l-8-4.5M12 12v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-truck" viewBox="0 0 24 24"><path d="M2 6h11v10H2zM13 9h4l4 4v3h-8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="6" cy="18" r="2" fill="currentColor"/><circle cx="17" cy="18" r="2" fill="currentColor"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+
   <div class="snow" aria-hidden="true"></div>
 
   <header class="hero">
     <ul class="lights" aria-hidden="true"></ul>
     <div class="hero-inner">
-      <p class="eyebrow">✨ Гараар, хайраар хийсэн ✨</p>
-      <h1>Шинэ жилийн<br><span>гар урлал</span></h1>
-      <p class="lead">Ширээний бяцхан гацуур, хаалганы чимэглэл — танай гэрт шинэ жилийн дулаан уур амьсгал авчирна.</p>
-      <a class="btn" href="#products">Бүтээгдэхүүн үзэх</a>
-      <p class="ship-note">🚚 Хүргэлт 7,000₮ · <b>50,000₮-с дээш үнэгүй!</b></p>
+      <div class="hero-copy">
+        <h1>Шинэ жилийн<br><span>гар урлал</span></h1>
+        <p class="lead">Гараар, хайраар хийсэн ширээний бяцхан гацуур, хаалганы чимэглэл. Танай гэрт шинэ жилийн дулаан уур амьсгал авчирна.</p>
+        <a class="btn" href="#products">Бүтээгдэхүүн үзэх</a>
+        <p class="ship-note"><svg class="icon"><use href="#i-truck"/></svg> Хүргэлт 7,000₮ · <b>50,000₮-с дээш үнэгүй</b></p>
+      </div>
+      <div class="hero-stage" aria-hidden="true">
+        <img class="fallback" src="img/tree.svg" alt="">
+        <canvas id="heroCanvas"></canvas>
+      </div>
     </div>
     <div class="hills" aria-hidden="true"></div>
   </header>
 
   <button class="cart-fab" id="openCart" aria-label="Сагс нээх">
-    🛒 <span>Сагс</span> <b id="cartCount">0</b>
+    <svg class="icon"><use href="#i-cart"/></svg> <span>Сагс</span> <b id="cartCount">0</b>
   </button>
 
   <main id="products">
-    <h2>🎁 Манай бүтээлүүд</h2>
+    <h2>Манай бүтээлүүд</h2>
+    <p class="sub">Бүтээгдэхүүн бүрийг 3D-р эргүүлж, ойроос харж болно.</p>
     <div class="grid" id="grid"></div>
   </main>
 
-  <footer>❄️ Шинэ оны мэнд хүргэе! ❄️</footer>
+  <footer>Шинэ оны мэнд хүргэе!</footer>
 
-  <dialog id="cart">
+  <dialog id="viewer" class="viewer" aria-labelledby="vName">
+    <div class="viewer-stage">
+      <canvas id="vCanvas"></canvas>
+      <p class="hint"><svg class="icon"><use href="#i-rotate"/></svg> Чирж эргүүлэх · Томруулах</p>
+    </div>
+    <div class="viewer-info">
+      <button class="close" data-close aria-label="Хаах"><svg class="icon"><use href="#i-close"/></svg></button>
+      <h2 id="vName"></h2>
+      <p id="vDesc"></p>
+      <div class="row">
+        <span class="price" id="vPrice"></span>
+        <button class="btn" id="vAdd" data-add="">Сагслах</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="cart" aria-labelledby="cartTitle">
     <div class="cart-head">
-      <h2>🛒 Таны сагс</h2>
-      <button class="close" id="closeCart" aria-label="Хаах">✕</button>
+      <h2 id="cartTitle">Таны сагс</h2>
+      <button class="close" data-close aria-label="Хаах"><svg class="icon"><use href="#i-close"/></svg></button>
     </div>
 
     <div id="cartBody">
       <ul class="cart-items" id="cartItems"></ul>
-      <p class="empty" id="cartEmpty">Сагс хоосон байна 🎄</p>
+      <p class="empty" id="cartEmpty">Сагс хоосон байна. Гацуур эсвэл хаалганы чимэглэл сонгоорой.</p>
 
       <div class="free-bar" id="freeBar">
         <p id="freeText"></p>
@@ -56,26 +92,26 @@
       </dl>
 
       <form id="checkout">
-        <h3>📦 Хүргэлтийн мэдээлэл</h3>
+        <h3>Хүргэлтийн мэдээлэл</h3>
         <label>Нэр <input name="name" required maxlength="100" autocomplete="name"></label>
         <label>Утасны дугаар <input name="phone" type="tel" required inputmode="numeric" pattern="[0-9]{8}" maxlength="8" placeholder="99112233" autocomplete="tel"></label>
         <label>Хүргэлтийн хаяг <textarea name="address" required minlength="10" maxlength="500" rows="3" placeholder="Дүүрэг, хороо, байр, орц, тоот"></textarea></label>
         <label>Нэмэлт тайлбар <textarea name="note" maxlength="500" rows="2" placeholder="Заавал биш"></textarea></label>
         <p class="error" id="error" role="alert"></p>
-        <button class="btn wide" type="submit" id="submitBtn">Захиалах 🎅</button>
+        <button class="btn wide" type="submit" id="submitBtn">Захиалах</button>
       </form>
     </div>
 
     <div class="done" id="done" hidden>
-      <div class="big">🎉</div>
       <h3>Баярлалаа! Захиалга хүлээн авлаа.</h3>
       <p>Захиалгын дугаар: <b id="orderId"></b></p>
       <p>Бид удахгүй тантай утсаар холбогдож баталгаажуулна.</p>
-      <button class="btn" id="doneBtn">Дэлгүүр рүү буцах</button>
+      <button class="btn" data-close>Дэлгүүр рүү буцах</button>
     </div>
   </dialog>
 
   <script src="shop.js"></script>
   <script src="app.js"></script>
+  <script type="module" src="three-scene.js"></script>
 </body>
 </html>

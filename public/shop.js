@@ -3,15 +3,25 @@
   const SHIPPING_FEE = 7000;
   const FREE_SHIPPING_FROM = 50000;
 
-  // Edit this list to add/change products. Put photos in public/img/ and set `img`.
+  // Edit this list to add/change products.
+  // `model` draws the 3D version (and the card picture). Optional: `img: 'img/photo.jpg'` for a real photo,
+  // `glb: 'models/scan.glb'` for a phone 3D scan shown in the viewer.
   const PRODUCTS = [
-    { id: 'tree-mini', name: 'Бяцхан ширээний гацуур', price: 15000, img: 'img/tree.svg', desc: '15 см, гараар хийсэн, цасан чимэглэлтэй' },
-    { id: 'tree-star', name: 'Одтой ширээний гацуур', price: 22000, img: 'img/tree.svg', desc: '25 см, алтан одтой, бөмбөлөг чимэглэлтэй' },
-    { id: 'tree-snow', name: 'Цастай гацуур', price: 18000, img: 'img/tree.svg', desc: '20 см, цагаан цас хаялсан' },
-    { id: 'wreath-red', name: 'Улаан туузтай хаалганы чимэглэл', price: 28000, img: 'img/wreath.svg', desc: '30 см, улаан тууз, нарсны боргоцой' },
-    { id: 'wreath-bell', name: 'Хонхтой хаалганы чимэглэл', price: 32000, img: 'img/wreath.svg', desc: '35 см, алтан хонх, улаан жимс' },
-    { id: 'wreath-mini', name: 'Бяцхан хаалганы чимэглэл', price: 12000, img: 'img/wreath.svg', desc: '18 см, цонх, хаалганд тохиромжтой' },
+    { id: 'tree-mini', name: 'Бяцхан ширээний гацуур', price: 15000, desc: '15 см, гараар хийсэн, цасан чимэглэлтэй',
+      model: { type: 'tree', snow: 0.2, colors: ['#c8102e', '#ffd166'], lights: false } },
+    { id: 'tree-star', name: 'Одтой ширээний гацуур', price: 22000, desc: '25 см, алтан одтой, бөмбөлөг чимэглэлтэй',
+      model: { type: 'tree', snow: 0.1, star: true, colors: ['#c8102e', '#ffd166', '#e9eef5'] } },
+    { id: 'tree-snow', name: 'Цастай гацуур', price: 18000, desc: '20 см, цагаан цас хаялсан',
+      model: { type: 'tree', snow: 0.75, colors: ['#e9eef5', '#c8102e'], pot: '#f1ece4', lights: false } },
+    { id: 'wreath-red', name: 'Улаан туузтай хаалганы чимэглэл', price: 28000, desc: '30 см, улаан тууз, нарсны боргоцой',
+      model: { type: 'wreath', snow: 0.15, cones: 5 } },
+    { id: 'wreath-bell', name: 'Хонхтой хаалганы чимэглэл', price: 32000, desc: '35 см, алтан хонх, улаан жимс',
+      model: { type: 'wreath', snow: 0.1, bell: true, berries: 10, cones: 2, lights: true } },
+    { id: 'wreath-mini', name: 'Бяцхан хаалганы чимэглэл', price: 12000, desc: '18 см, цонх, хаалганд тохиромжтой',
+      model: { type: 'wreath', snow: 0.5, cones: 0, berries: 5, colors: ['#ffd166', '#c8102e'] } },
   ];
+  // Fallback picture until the 3D thumbnail renders (or if WebGL is unavailable).
+  const picture = (p) => p.img || `img/${p.model.type}.svg`;
 
   function calcTotals(items) {
     const lines = [];
@@ -28,5 +38,5 @@
 
   const money = (n) => n.toLocaleString('en-US') + '₮';
 
-  root.SHOP = { PRODUCTS, SHIPPING_FEE, FREE_SHIPPING_FROM, calcTotals, money };
+  root.SHOP = { PRODUCTS, SHIPPING_FEE, FREE_SHIPPING_FROM, calcTotals, money, picture };
 })(typeof window !== 'undefined' ? window : globalThis);
