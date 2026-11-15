@@ -5,6 +5,10 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 require('./public/shop.js');
+
+// Settings come from .env next to this file (copy .env.example). Variables already set in the environment win.
+const ENV_FILE = path.join(__dirname, '.env');
+if (fs.existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE);
 const { calcTotals, PRODUCTS: SEED } = globalThis.SHOP;
 
 const PORT = process.env.PORT || 3000;

@@ -11,11 +11,8 @@ Group=ujin
 WorkingDirectory=/opt/ujin-ecommerce
 # Check with `which node`; if Node came from nvm under /root, the ujin user cannot run it.
 ExecStart=/usr/bin/node server.js
-Environment=NODE_ENV=production
-Environment=PORT=3000
-Environment=HOST=127.0.0.1
-# ADMIN_KEY=... lives here, outside git (mode 600)
-EnvironmentFile=/etc/ujin-ecommerce.env
+# Settings (ADMIN_KEY, PORT, HOST) are read by the app from /opt/ujin-ecommerce/.env.
+# Don't add Environment= lines here: they would override .env.
 Restart=always
 RestartSec=3
 

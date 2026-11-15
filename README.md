@@ -2,7 +2,8 @@
 
 ## Ажиллуулах
 ```bash
-ADMIN_KEY=өөрийн-нууц-үг npm start     # http://localhost:3000
+cp .env.example .env   # ADMIN_KEY-ээ солино; локал дээр HOST-ийг хоосон үлдээж болно
+npm start              # http://localhost:3000
 npm test
 ```
 Node.js 18+ хэрэгтэй, нэмэлт сан суулгах шаардлагагүй.
@@ -34,8 +35,8 @@ Node.js 18+ хэрэгтэй, нэмэлт сан суулгах шаардла�
 cd /opt/ujin-ecommerce && node test.js
 useradd --system --no-create-home --shell /usr/sbin/nologin ujin
 chown -R ujin:ujin /opt/ujin-ecommerce
-install -m 600 /dev/null /etc/ujin-ecommerce.env
-echo 'ADMIN_KEY=урт-нууц-үг' > /etc/ujin-ecommerce.env
+cp .env.example .env && nano .env      # ADMIN_KEY-ээ солино
+chown ujin:ujin .env && chmod 600 .env
 
 cp deploy/ujin-ecommerce.service /etc/systemd/system/
 systemctl daemon-reload && systemctl enable --now ujin-ecommerce

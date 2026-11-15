@@ -4,3 +4,4 @@ node_modules
 products.json
 products.json.tmp
 public/uploads/
+.env
