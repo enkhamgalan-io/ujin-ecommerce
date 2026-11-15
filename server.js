@@ -143,5 +143,6 @@ const server = http.createServer((req, res) => {
   });
 });
 
-if (require.main === module) server.listen(PORT, () => console.log(`🎄 http://localhost:${PORT}  (админ: /admin.html)`));
+// HOST=127.0.0.1 in production keeps the port private behind nginx; unset = all interfaces.
+if (require.main === module) server.listen(PORT, process.env.HOST, () => console.log(`🎄 http://localhost:${PORT}  (админ: /admin.html)`));
 module.exports = { validateOrder, validateProduct, STATUSES };

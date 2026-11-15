@@ -1,0 +1,30 @@
+# /etc/systemd/system/ujin-ecommerce.service
+[Unit]
+Description=Ujin e-commerce (Christmas handicraft shop)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ujin
+Group=ujin
+WorkingDirectory=/opt/ujin-ecommerce
+# Check with `which node`; if Node came from nvm under /root, the ujin user cannot run it.
+ExecStart=/usr/bin/node server.js
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=HOST=127.0.0.1
+# ADMIN_KEY=... lives here, outside git (mode 600)
+EnvironmentFile=/etc/ujin-ecommerce.env
+Restart=always
+RestartSec=3
+
+# Hardening: the app may write only inside its own folder (orders.json, products.json, public/uploads).
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/ujin-ecommerce
+
+[Install]
+WantedBy=multi-user.target

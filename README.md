@@ -26,3 +26,25 @@ Node.js 18+ хэрэгтэй, нэмэлт сан суулгах шаардла�
 3D хэсэг нь three.js-ийг интернэтээс (jsdelivr) ачаална. Интернэтгүй эсвэл хуучин хөтөч дээр энгийн зургаар ажиллана.
 
 Хүргэлт: 7,000₮, бараа 50,000₮ ба түүнээс дээш бол үнэгүй (`shop.js`).
+
+## Сервер дээр байршуулах (Ubuntu, nginx, systemd)
+Файлууд: `deploy/ujin-ecommerce.service`, `deploy/nginx-ujin-ecommerce.conf`.
+
+```bash
+cd /opt/ujin-ecommerce && node test.js
+useradd --system --no-create-home --shell /usr/sbin/nologin ujin
+chown -R ujin:ujin /opt/ujin-ecommerce
+install -m 600 /dev/null /etc/ujin-ecommerce.env
+echo 'ADMIN_KEY=урт-нууц-үг' > /etc/ujin-ecommerce.env
+
+cp deploy/ujin-ecommerce.service /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now ujin-ecommerce
+
+cp deploy/nginx-ujin-ecommerce.conf /etc/nginx/sites-available/ujin-ecommerce   # server_name-ээ засна
+ln -s /etc/nginx/sites-available/ujin-ecommerce /etc/nginx/sites-enabled/
+nginx -t && systemctl reload nginx
+certbot --nginx -d example.mn -d www.example.mn   # HTTPS
+```
+
+Шинэчлэх: `cd /opt/ujin-ecommerce && sudo -u ujin git pull && systemctl restart ujin-ecommerce`
+
