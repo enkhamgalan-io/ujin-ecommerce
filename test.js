@@ -1,6 +1,6 @@
 const assert = require('assert');
-const { validateOrder } = require('./server.js');
-const { calcTotals } = globalThis.SHOP;
+const { validateOrder, validateProduct, STATUSES } = require('./server.js');
+const { calcTotals, PRODUCTS, esc } = globalThis.SHOP;
 
 // shipping rule: 7000 below 50,000, free from 50,000
 assert.deepStrictEqual([calcTotals([{ id: 'tree-mini', qty: 1 }]).shipping, calcTotals([{ id: 'tree-mini', qty: 1 }]).total], [7000, 22000]);
@@ -9,11 +9,27 @@ assert.strictEqual(calcTotals([{ id: 'tree-snow', qty: 2 }, { id: 'wreath-mini',
 assert.strictEqual(calcTotals([]).total, 0);
 
 const ok = { name: 'Бат', phone: '9911 2233', address: 'БЗД, 26-р хороо, 5-р байр, 12 тоот', items: [{ id: 'tree-mini', qty: 2 }] };
-assert.strictEqual(validateOrder(ok).phone, '99112233');
-assert.strictEqual(validateOrder({ ...ok, items: [{ id: 'tree-mini', qty: 2, price: 1 }] }).subtotal, 30000); // client price ignored
+assert.strictEqual(validateOrder(ok, PRODUCTS).phone, '99112233');
+assert.strictEqual(validateOrder({ ...ok, items: [{ id: 'tree-mini', qty: 2, price: 1 }] }, PRODUCTS).subtotal, 30000); // client price ignored
 for (const bad of [{ phone: '123' }, { address: 'УБ' }, { name: '' }, { items: [] }, { items: [{ id: 'nope', qty: 1 }] }, { items: [{ id: 'tree-mini', qty: 0 }] }, { items: [{ id: 'tree-mini', qty: 1000 }] }]) {
-  assert.throws(() => validateOrder({ ...ok, ...bad }), JSON.stringify(bad));
+  assert.throws(() => validateOrder({ ...ok, ...bad }, PRODUCTS), JSON.stringify(bad));
 }
+// orders only accept products from the list the server passes (e.g. hidden ones are excluded)
+assert.throws(() => validateOrder(ok, PRODUCTS.filter((p) => p.id !== 'tree-mini')));
+
+// product validation from the admin
+const prod = validateProduct({ name: ' Шинэ гацуур ', price: 25000, desc: 'x', type: 'tree', star: true });
+assert.deepStrictEqual([prod.name, prod.price, prod.active, prod.model.type, prod.model.star], ['Шинэ гацуур', 25000, true, 'tree', true]);
+assert.strictEqual(validateProduct({ name: 'Хэлхээ', price: 9000, type: 'wreath', star: true }).model.star, false);
+const kept = validateProduct({ name: 'a', price: 1000, type: 'tree' }, { model: { type: 'tree', snow: 0.75 } });
+assert.strictEqual(kept.model.snow, 0.75); // editing keeps the existing 3D look
+for (const bad of [{ name: '' }, { price: 12.5 }, { price: 50 }, { img: 'javascript:alert(1)' }, { img: '../server.js' }, { desc: 'x'.repeat(301) }]) {
+  assert.throws(() => validateProduct({ name: 'a', price: 1000, ...bad }), JSON.stringify(bad));
+}
+assert.strictEqual(validateProduct({ name: 'a', price: 1000, img: 'uploads/abc-12.jpg' }).img, 'uploads/abc-12.jpg');
+assert.deepStrictEqual(STATUSES, ['new', 'confirmed', 'shipping', 'delivered', 'cancelled']);
+assert.strictEqual(esc('<img src=x onerror="a">&'), '&#60;img src=x onerror=&#34;a&#34;&#62;&#38;');
+
 // New Year countdown
 const { daysToNewYear } = globalThis.SHOP;
 assert.strictEqual(daysToNewYear(new Date(2026, 10, 15, 23, 59)), 47);

@@ -953,7 +953,7 @@ try {
     if (b) openViewer(b.dataset.view, b.closest('.card')?.querySelector('img'));
   });
   document.getElementById('viewer').addEventListener('close', () => viewer?.stop());
-  (window.requestIdleCallback || setTimeout)(thumbnails);
+  window.SHOP.ready.then(() => (window.requestIdleCallback || setTimeout)(thumbnails)); // after the product list loads
 } catch (err) {
   console.warn('3D unavailable, using images', err);
 }

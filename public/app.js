@@ -1,4 +1,4 @@
-const { PRODUCTS, FREE_SHIPPING_FROM, calcTotals, money, picture, daysToNewYear } = window.SHOP;
+const { PRODUCTS, FREE_SHIPPING_FROM, calcTotals, money, esc, picture, daysToNewYear } = window.SHOP;
 const $ = (id) => document.getElementById(id);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -56,7 +56,8 @@ showSound();
 
 // ---------- Cart state (saved in the browser) ----------
 let cart = [];
-try { cart = JSON.parse(localStorage.getItem('cart')) || []; calcTotals(cart); } catch { cart = []; } // drop carts with removed products
+try { cart = JSON.parse(localStorage.getItem('cart')); } catch {}
+if (!Array.isArray(cart)) cart = [];
 const save = () => localStorage.setItem('cart', JSON.stringify(cart));
 
 function add(id) {
@@ -90,21 +91,23 @@ function fly(img) {
 }
 
 // ---------- Render ----------
-$('grid').innerHTML = PRODUCTS.map((p) => `
+const renderGrid = () => {
+  $('grid').innerHTML = PRODUCTS.length ? PRODUCTS.map((p) => `
   <article class="card">
     <div class="pic">
-      <img src="${picture(p)}" alt="${p.name}" data-thumb="${p.id}">
-      <button class="view3d" data-view="${p.id}" aria-label="${p.name} — 3D-р харах"><svg class="icon"><use href="#i-cube"/></svg> 3D</button>
+      <img src="${esc(picture(p))}" alt="${esc(p.name)}" data-thumb="${esc(p.id)}">
+      <button class="view3d" data-view="${esc(p.id)}" aria-label="${esc(p.name)} — 3D-р харах"><svg class="icon"><use href="#i-cube"/></svg> 3D</button>
     </div>
     <div class="body">
-      <h3>${p.name}</h3>
-      <p>${p.desc}</p>
+      <h3>${esc(p.name)}</h3>
+      <p>${esc(p.desc)}</p>
       <div class="row">
         <span class="price">${money(p.price)}</span>
-        <button class="btn" data-add="${p.id}">Сагслах</button>
+        <button class="btn" data-add="${esc(p.id)}">Сагслах</button>
       </div>
     </div>
-  </article>`).join('');
+  </article>`).join('') : '<p class="sub">Удахгүй шинэ бүтээгдэхүүн нэмэгдэнэ.</p>';
+};
 
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-add]');
@@ -121,12 +124,12 @@ function render() {
   $('cartCount').textContent = cart.reduce((s, l) => s + l.qty, 0);
   $('cartItems').innerHTML = t.lines.map((l) => `
     <li>
-      <img src="${picture(PRODUCTS.find((p) => p.id === l.id))}" alt="">
-      <div><div class="nm">${l.name}</div><div class="sm">${money(l.sum)}</div></div>
+      <img src="${esc(picture(PRODUCTS.find((p) => p.id === l.id)))}" alt="">
+      <div><div class="nm">${esc(l.name)}</div><div class="sm">${money(l.sum)}</div></div>
       <div class="qty">
-        <button data-q="${l.id}" data-d="-1" aria-label="Хасах">−</button>
+        <button data-q="${esc(l.id)}" data-d="-1" aria-label="Хасах">−</button>
         <span>${l.qty}</span>
-        <button data-q="${l.id}" data-d="1" aria-label="Нэмэх">+</button>
+        <button data-q="${esc(l.id)}" data-d="1" aria-label="Нэмэх">+</button>
       </div>
     </li>`).join('');
   const empty = cart.length === 0;
@@ -178,4 +181,14 @@ $('checkout').addEventListener('submit', async (e) => {
   }
 });
 
-render();
+// Products are managed in the admin and served by /api/products; the list in shop.js is only a fallback.
+window.SHOP.ready = fetch('/api/products')
+  .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))))
+  .then((list) => PRODUCTS.splice(0, PRODUCTS.length, ...list)) // same array, so three-scene.js sees the update
+  .catch(() => {});
+window.SHOP.ready.then(() => {
+  cart = cart.filter((l) => PRODUCTS.some((p) => p.id === l.id)); // drop products removed since the visit
+  save();
+  renderGrid();
+  render();
+});

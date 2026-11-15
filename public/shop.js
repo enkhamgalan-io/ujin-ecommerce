@@ -23,10 +23,11 @@
   // Fallback picture until the 3D thumbnail renders (or if WebGL is unavailable).
   const picture = (p) => p.img || `img/${p.model.type}.svg`;
 
-  function calcTotals(items) {
+  // `products` defaults to PRODUCTS: the browser fills it from /api/products, the server passes its own list.
+  function calcTotals(items, products = PRODUCTS) {
     const lines = [];
     for (const { id, qty } of items) {
-      const p = PRODUCTS.find((x) => x.id === id);
+      const p = products.find((x) => x.id === id);
       const q = Math.floor(Number(qty));
       if (!p || !(q >= 1 && q <= 99)) throw new Error('Буруу бүтээгдэхүүн эсвэл тоо ширхэг');
       lines.push({ id, name: p.name, price: p.price, qty: q, sum: p.price * q });
@@ -37,6 +38,8 @@
   }
 
   const money = (n) => n.toLocaleString('en-US') + '₮';
+  // Admin-entered text goes into innerHTML templates, so escape it.
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
   // Whole days from `d` (local time) until 1 January; 0 on New Year's Day itself.
   function daysToNewYear(d = new Date()) {
@@ -45,5 +48,5 @@
     return Math.round((new Date(d.getFullYear() + 1, 0, 1) - today) / 864e5);
   }
 
-  root.SHOP = { PRODUCTS, SHIPPING_FEE, FREE_SHIPPING_FROM, calcTotals, money, picture, daysToNewYear };
+  root.SHOP = { PRODUCTS, SHIPPING_FEE, FREE_SHIPPING_FROM, calcTotals, money, esc, picture, daysToNewYear };
 })(typeof window !== 'undefined' ? window : globalThis);
