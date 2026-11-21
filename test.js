@@ -1,5 +1,5 @@
 const assert = require('assert');
-const { validateOrder, validateProduct, STATUSES } = require('./server.js');
+const { validateOrder, validateProduct, validateCategory, STATUSES, SEED_CATEGORIES: CATS } = require('./server.js');
 const { calcTotals, PRODUCTS, esc } = globalThis.SHOP;
 
 // shipping rule: 7000 below 50,000, free from 50,000
@@ -18,15 +18,25 @@ for (const bad of [{ phone: '123' }, { address: 'УБ' }, { name: '' }, { items:
 assert.throws(() => validateOrder(ok, PRODUCTS.filter((p) => p.id !== 'tree-mini')));
 
 // product validation from the admin
-const prod = validateProduct({ name: ' Шинэ гацуур ', price: 25000, desc: 'x', type: 'tree', star: true });
+const prod = validateProduct({ name: ' Шинэ гацуур ', price: 25000, desc: 'x', category: 'tree', star: true }, null, CATS);
 assert.deepStrictEqual([prod.name, prod.price, prod.active, prod.model.type, prod.model.star], ['Шинэ гацуур', 25000, true, 'tree', true]);
-assert.strictEqual(validateProduct({ name: 'Хэлхээ', price: 9000, type: 'wreath', star: true }).model.star, false);
-const kept = validateProduct({ name: 'a', price: 1000, type: 'tree' }, { model: { type: 'tree', snow: 0.75 } });
+assert.strictEqual(validateProduct({ name: 'Хэлхээ', price: 9000, category: 'wreath', star: true }, null, CATS).model.star, false);
+const kept = validateProduct({ name: 'a', price: 1000, category: 'tree' }, { model: { type: 'tree', snow: 0.75 } }, CATS);
 assert.strictEqual(kept.model.snow, 0.75); // editing keeps the existing 3D look
-for (const bad of [{ name: '' }, { price: 12.5 }, { price: 50 }, { img: 'javascript:alert(1)' }, { img: '../server.js' }, { desc: 'x'.repeat(301) }]) {
-  assert.throws(() => validateProduct({ name: 'a', price: 1000, ...bad }), JSON.stringify(bad));
+for (const bad of [{ name: '' }, { price: 12.5 }, { price: 50 }, { img: 'javascript:alert(1)' }, { img: '../server.js' }, { desc: 'x'.repeat(301) }, { category: 'nope' }, { category: undefined }]) {
+  assert.throws(() => validateProduct({ name: 'a', price: 1000, category: 'tree', ...bad }, null, CATS), JSON.stringify(bad));
 }
-assert.strictEqual(validateProduct({ name: 'a', price: 1000, img: 'uploads/abc-12.jpg' }).img, 'uploads/abc-12.jpg');
+assert.strictEqual(validateProduct({ name: 'a', price: 1000, category: 'tree', img: 'uploads/abc-12.jpg' }, null, CATS).img, 'uploads/abc-12.jpg');
+// photo-only categories carry no 3D model; switching a tree into one drops it
+const card = validateProduct({ name: 'Карт', price: 3000, category: 'card', star: true }, { model: { type: 'tree' } }, CATS);
+assert.deepStrictEqual([card.category, card.model], ['card', undefined]);
+
+// categories
+assert.deepStrictEqual(validateCategory({ name: ' Тоглоом ', model: 'wreath' }, CATS), { name: 'Тоглоом', model: 'wreath' });
+assert.strictEqual(validateCategory({ name: 'Шинэ', model: 'castle' }, CATS).model, null);
+assert.throws(() => validateCategory({ name: '' }, CATS));
+assert.throws(() => validateCategory({ name: 'лааны тавиур' }, CATS)); // duplicate, case-insensitive
+assert.strictEqual(validateCategory({ name: 'Лааны тавиур' }, CATS, 'candle').name, 'Лааны тавиур'); // renaming to itself is fine
 assert.deepStrictEqual(STATUSES, ['new', 'confirmed', 'shipping', 'delivered', 'cancelled']);
 assert.strictEqual(esc('<img src=x onerror="a">&'), '&#60;img src=x onerror=&#34;a&#34;&#62;&#38;');
 

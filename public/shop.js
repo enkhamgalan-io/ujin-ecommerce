@@ -21,7 +21,7 @@
       model: { type: 'wreath', snow: 0.5, cones: 0, berries: 5, colors: ['#ffd166', '#c8102e'] } },
   ];
   // Fallback picture until the 3D thumbnail renders (or if WebGL is unavailable).
-  const picture = (p) => p.img || `img/${p.model.type}.svg`;
+  const picture = (p) => p.img || (p.model ? `img/${p.model.type}.svg` : 'img/gift.svg'); // photo-only products without a photo yet
 
   // `products` defaults to PRODUCTS: the browser fills it from /api/products, the server passes its own list.
   function calcTotals(items, products = PRODUCTS) {
@@ -48,5 +48,5 @@
     return Math.round((new Date(d.getFullYear() + 1, 0, 1) - today) / 864e5);
   }
 
-  root.SHOP = { PRODUCTS, SHIPPING_FEE, FREE_SHIPPING_FROM, calcTotals, money, esc, picture, daysToNewYear };
+  root.SHOP = { PRODUCTS, SHIPPING_FEE, FREE_SHIPPING_FROM, calcTotals, money, esc, picture, daysToNewYear, CATEGORIES: [] };
 })(typeof window !== 'undefined' ? window : globalThis);

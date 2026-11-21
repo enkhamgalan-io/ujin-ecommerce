@@ -870,7 +870,7 @@ function hero() {
 
 // ---------- Card thumbnails rendered from the 3D models ----------
 async function thumbnails() {
-  const todo = PRODUCTS.filter((p) => !p.img);
+  const todo = PRODUCTS.filter((p) => !p.img && p.model); // photo-only products keep their picture
   if (!todo.length) return;
   const canvas = document.createElement('canvas');
   const renderer = makeRenderer(canvas);

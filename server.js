@@ -17,6 +17,7 @@ const PUBLIC = path.join(__dirname, 'public');
 const UPLOADS = path.join(PUBLIC, 'uploads');
 const ORDERS = path.join(__dirname, 'orders.json');
 const PRODUCTS = path.join(__dirname, 'products.json');
+const CATEGORIES = path.join(__dirname, 'categories.json');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream' };
 const STATUSES = ['new', 'confirmed', 'shipping', 'delivered', 'cancelled'];
 
@@ -26,9 +27,23 @@ function writeJSON(file, data) {
   fs.renameSync(file + '.tmp', file); // atomic replace so a crash can't corrupt saved data
 }
 const readOrders = () => readJSON(ORDERS, []).map((o) => ({ status: 'new', ...o })); // orders from before statuses existed
+// Categories pick the 3D look: 'tree' / 'wreath', or null for photo-only products.
+const SEED_CATEGORIES = [
+  { id: 'tree', name: 'Ширээний гацуур', model: 'tree' },
+  { id: 'wreath', name: 'Хаалганы чимэглэл', model: 'wreath' },
+  { id: 'ornament', name: 'Гацуурын чимэглэл', model: null },
+  { id: 'candle', name: 'Лааны тавиур', model: null },
+  { id: 'card', name: 'Мэндчилгээний карт', model: null },
+  { id: 'gift-set', name: 'Бэлгийн багц', model: null },
+  { id: 'hair', name: 'Үсний даруулга', model: null },
+];
+function readCategories() {
+  if (!fs.existsSync(CATEGORIES)) writeJSON(CATEGORIES, SEED_CATEGORIES);
+  return readJSON(CATEGORIES, []);
+}
 function readProducts() {
   if (!fs.existsSync(PRODUCTS)) writeJSON(PRODUCTS, SEED.map((p) => ({ ...p, active: true })));
-  return readJSON(PRODUCTS, []);
+  return readJSON(PRODUCTS, []).map((p) => (p.category ? p : { ...p, category: p.model?.type || 'tree' })); // products from before categories
 }
 
 const send = (res, code, data) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data)); };
@@ -57,18 +72,32 @@ function validateOrder(body, products) {
 }
 
 const DEFAULT_MODEL = { tree: { snow: 0.2, colors: ['#c8102e', '#ffd166'] }, wreath: { snow: 0.15, cones: 4 } };
-function validateProduct(body, existing) {
+function validateProduct(body, existing, categories) {
   const name = String(body.name || '').trim();
   const price = Number(body.price);
   const desc = String(body.desc || '').trim();
-  const type = body.type === 'wreath' ? 'wreath' : 'tree';
   const img = String(body.img || '');
+  const cat = categories.find((c) => c.id === body.category);
+  if (!cat) throw new Error('Төрлөө сонгоно уу');
   if (!name || name.length > 80) throw new Error('Нэр 1–80 тэмдэгт байх ёстой');
   if (!Number.isInteger(price) || price < 100 || price > 10000000) throw new Error('Үнэ 100₮–10,000,000₮ хооронд бүхэл тоо байх ёстой');
   if (desc.length > 300) throw new Error('Тайлбар 300 тэмдэгтээс ихгүй байна');
   if (img && !/^uploads\/[\w-]+\.(jpg|png|webp)$/.test(img)) throw new Error('Зургийн хаяг буруу'); // only our own uploads
-  const base = existing && existing.model.type === type ? existing.model : { type, ...DEFAULT_MODEL[type] };
-  return { name, price, desc, img: img || undefined, active: body.active !== false, model: { ...base, star: type === 'tree' && !!body.star } };
+  const type = cat.model;
+  let model; // photo-only categories have no 3D model
+  if (type) {
+    const base = existing?.model?.type === type ? existing.model : { type, ...DEFAULT_MODEL[type] };
+    model = { ...base, star: type === 'tree' && !!body.star };
+  }
+  return { name, price, desc, category: cat.id, img: img || undefined, active: body.active !== false, model };
+}
+
+// The 3D look is fixed when a category is created; later edits only rename it.
+function validateCategory(body, categories, id) {
+  const name = String(body.name || '').trim();
+  if (!name || name.length > 40) throw new Error('Төрлийн нэр 1–40 тэмдэгт байх ёстой');
+  if (categories.some((c) => c.id !== id && c.name.toLowerCase() === name.toLowerCase())) throw new Error('Ийм нэртэй төрөл байна');
+  return { name, model: ['tree', 'wreath'].includes(body.model) ? body.model : null };
 }
 
 const IMAGE = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
@@ -87,6 +116,7 @@ async function api(req, res, url) {
   const { pathname } = url, method = req.method;
 
   if (method === 'GET' && pathname === '/api/products') return send(res, 200, readProducts().filter((p) => p.active));
+  if (method === 'GET' && pathname === '/api/categories') return send(res, 200, readCategories());
 
   if (method === 'POST' && pathname === '/api/orders') {
     const now = new Date().toISOString();
@@ -114,7 +144,7 @@ async function api(req, res, url) {
   if (kind === 'products' && method === 'GET' && !id) return send(res, 200, readProducts());
   if (kind === 'products' && method === 'POST' && !id) {
     const products = readProducts();
-    const p = { id: 'p-' + Date.now().toString(36), ...validateProduct(await readBody(req, 10000)) };
+    const p = { id: 'p-' + Date.now().toString(36), ...validateProduct(await readBody(req, 10000), null, readCategories()) };
     writeJSON(PRODUCTS, [...products, p]);
     return send(res, 201, p);
   }
@@ -123,9 +153,29 @@ async function api(req, res, url) {
     const i = products.findIndex((x) => x.id === id);
     if (i < 0) return send(res, 404, { error: 'Бүтээгдэхүүн олдсонгүй' });
     if (method === 'DELETE') products.splice(i, 1); // past orders keep their own copy of name and price
-    else products[i] = { id, ...validateProduct(await readBody(req, 10000), products[i]) };
+    else products[i] = { id, ...validateProduct(await readBody(req, 10000), products[i], readCategories()) };
     writeJSON(PRODUCTS, products);
     return send(res, 200, method === 'DELETE' ? { ok: true } : products[i]);
+  }
+
+  if (kind === 'categories' && method === 'POST' && !id) {
+    const cats = readCategories();
+    const c = { id: 'c-' + Date.now().toString(36), ...validateCategory(await readBody(req, 2000), cats) };
+    writeJSON(CATEGORIES, [...cats, c]);
+    return send(res, 201, c);
+  }
+  if (kind === 'categories' && id && (method === 'PUT' || method === 'DELETE')) {
+    const cats = readCategories();
+    const c = cats.find((x) => x.id === id);
+    if (!c) return send(res, 404, { error: 'Төрөл олдсонгүй' });
+    if (method === 'PUT') c.name = validateCategory(await readBody(req, 2000), cats, id).name;
+    else {
+      const used = readProducts().filter((p) => p.category === id).length;
+      if (used) throw new Error(`Энэ төрөлд ${used} бүтээгдэхүүн байна. Эхлээд тэдгээрийг өөр төрөлд шилжүүлнэ үү.`);
+      cats.splice(cats.indexOf(c), 1);
+    }
+    writeJSON(CATEGORIES, cats);
+    return send(res, 200, method === 'DELETE' ? { ok: true } : c);
   }
 
   if (kind === 'upload' && method === 'POST') return send(res, 201, { img: saveUpload((await readBody(req, 4.5 * 1024 * 1024)).dataUrl) });
@@ -149,4 +199,4 @@ const server = http.createServer((req, res) => {
 
 // HOST=127.0.0.1 in production keeps the port private behind nginx; unset = all interfaces.
 if (require.main === module) server.listen(PORT, process.env.HOST, () => console.log(`🎄 http://localhost:${PORT}  (админ: /admin.html)`));
-module.exports = { validateOrder, validateProduct, STATUSES };
+module.exports = { validateOrder, validateProduct, validateCategory, STATUSES, SEED_CATEGORIES };

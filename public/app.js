@@ -1,4 +1,4 @@
-const { PRODUCTS, FREE_SHIPPING_FROM, calcTotals, money, esc, picture, daysToNewYear } = window.SHOP;
+const { PRODUCTS, CATEGORIES, FREE_SHIPPING_FROM, calcTotals, money, esc, picture, daysToNewYear } = window.SHOP;
 const $ = (id) => document.getElementById(id);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -91,12 +91,29 @@ function fly(img) {
 }
 
 // ---------- Render ----------
+let category = 'all';
+// Filter chips only for categories that currently have products.
+function renderFilters() {
+  const used = CATEGORIES.filter((c) => PRODUCTS.some((p) => p.category === c.id));
+  $('filters').hidden = used.length < 2;
+  $('filters').innerHTML = [{ id: 'all', name: 'Бүгд' }, ...used].map((c) =>
+    `<button data-cat="${esc(c.id)}" aria-pressed="${c.id === category}">${esc(c.name)}</button>`).join('');
+}
+$('filters').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cat]');
+  if (!b) return;
+  category = b.dataset.cat;
+  renderFilters();
+  renderGrid();
+});
+
 const renderGrid = () => {
-  $('grid').innerHTML = PRODUCTS.length ? PRODUCTS.map((p) => `
+  const shown = PRODUCTS.filter((p) => category === 'all' || p.category === category);
+  $('grid').innerHTML = shown.length ? shown.map((p) => `
   <article class="card">
     <div class="pic">
       <img src="${esc(picture(p))}" alt="${esc(p.name)}" data-thumb="${esc(p.id)}">
-      <button class="view3d" data-view="${esc(p.id)}" aria-label="${esc(p.name)} — 3D-р харах"><svg class="icon"><use href="#i-cube"/></svg> 3D</button>
+      ${p.model ? `<button class="view3d" data-view="${esc(p.id)}" aria-label="${esc(p.name)} — 3D-р харах"><svg class="icon"><use href="#i-cube"/></svg> 3D</button>` : ''}
     </div>
     <div class="body">
       <h3>${esc(p.name)}</h3>
@@ -182,13 +199,17 @@ $('checkout').addEventListener('submit', async (e) => {
 });
 
 // Products are managed in the admin and served by /api/products; the list in shop.js is only a fallback.
-window.SHOP.ready = fetch('/api/products')
-  .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))))
-  .then((list) => PRODUCTS.splice(0, PRODUCTS.length, ...list)) // same array, so three-scene.js sees the update
+const getJSON = (url) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))));
+window.SHOP.ready = Promise.all([getJSON('/api/products'), getJSON('/api/categories')])
+  .then(([list, cats]) => {
+    PRODUCTS.splice(0, PRODUCTS.length, ...list); // same array, so three-scene.js sees the update
+    CATEGORIES.splice(0, CATEGORIES.length, ...cats);
+  })
   .catch(() => {});
 window.SHOP.ready.then(() => {
   cart = cart.filter((l) => PRODUCTS.some((p) => p.id === l.id)); // drop products removed since the visit
   save();
+  renderFilters();
   renderGrid();
   render();
 });

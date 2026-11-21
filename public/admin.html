@@ -83,6 +83,21 @@
         <h2>Бүтээгдэхүүн</h2>
         <button class="btn" id="addProduct">Шинэ бүтээгдэхүүн</button>
       </div>
+      <section class="panel cats">
+        <h3>Төрөл</h3>
+        <ul id="catList" class="cat-list"></ul>
+        <form id="catForm" class="cat-form">
+          <label><span class="sr">Шинэ төрлийн нэр</span><input name="catName" required maxlength="40" placeholder="Шинэ төрлийн нэр"></label>
+          <label><span class="sr">Харагдах байдал</span>
+            <select name="catModel">
+              <option value="">Зургаар харагдана</option>
+              <option value="tree">3D гацуур</option>
+              <option value="wreath">3D хэлхээ</option>
+            </select>
+          </label>
+          <button class="btn">Төрөл нэмэх</button>
+        </form>
+      </section>
       <div id="productList" class="products"></div>
     </section>
   </div>
@@ -94,11 +109,10 @@
       <label>Үнэ (₮) <input name="price" type="number" required min="100" max="10000000" step="100" inputmode="numeric"></label>
       <label>Тайлбар <textarea name="desc" rows="2" maxlength="300" placeholder="Хэмжээ, материал, онцлог"></textarea></label>
       <div class="row2">
-        <label>Төрөл
-          <select name="type"><option value="tree">Ширээний гацуур</option><option value="wreath">Хаалганы чимэглэл</option></select>
-        </label>
+        <label>Төрөл <select name="category" required></select></label>
         <label class="check" id="starField"><input type="checkbox" name="star"> Оройд нь од</label>
       </div>
+      <p class="hint" id="catHint"></p>
       <fieldset class="photo">
         <legend>Зураг</legend>
         <img id="photoPreview" src="img/tree.svg" alt="Сонгосон зураг" hidden>

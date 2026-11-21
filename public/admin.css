@@ -127,6 +127,20 @@ table.data th, table.data td { padding: 4px 14px 4px 0; text-align: left; border
 .switch input { width: 18px; height: 18px; }
 .p-actions { display: flex; gap: 6px; }
 
+/* categories */
+.cats { margin-bottom: 14px; }
+.cat-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.cat-list li { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.cat-list small { color: var(--muted); }
+.cat-list span { display: flex; gap: 6px; margin-top: 8px; }
+.cat-list .ghost { padding: 5px 10px; font-size: .85rem; white-space: nowrap; }
+.cat-list .ghost:disabled { opacity: .45; cursor: not-allowed; }
+.cat-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.cat-form label { margin: 0; flex: 1 1 200px; }
+.cat-form input, .cat-form select { margin: 0; }
+.p-cat { display: inline-block; font-size: .78rem; font-weight: 700; color: var(--green); background: #e8f1ea; border-radius: 99px; padding: 1px 8px; margin: 2px 0; }
+dialog .hint { margin: -4px 0 12px; color: var(--muted); font-size: .88rem; }
+
 /* product dialog */
 dialog { border: 0; border-radius: 18px; padding: 0; width: min(480px, 94vw); box-shadow: 0 30px 70px -20px rgba(0,0,0,.4); }
 dialog::backdrop { background: rgba(20,24,28,.45); }

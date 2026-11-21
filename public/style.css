@@ -95,7 +95,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 /* ---------- Products: stitched snow cards ---------- */
 main { max-width: 1140px; margin: 0 auto; padding: 24px 20px 90px; }
 main > h2 { text-align: center; font-size: clamp(2rem, 4vw, 2.6rem); color: var(--green); }
-main > .sub { text-align: center; margin: -6px 0 34px; color: var(--ink-soft); }
+main > .sub { text-align: center; margin: -6px 0 22px; color: var(--ink-soft); }
+.filters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 30px; }
+.filters button { border: 2px solid #e2d4cc; background: #fff; color: var(--ink-soft); border-radius: 999px; padding: 8px 16px; font: 700 .95rem 'Nunito', sans-serif; cursor: pointer; transition: border-color .15s, background-color .15s; }
+.filters button:hover { border-color: var(--red); }
+.filters button[aria-pressed="true"] { background: var(--red); border-color: var(--red); color: #fff; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 28px; }
 .card {
   position: relative; background: #fff; border-radius: 22px; padding: 10px;

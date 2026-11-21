@@ -5,3 +5,5 @@ products.json
 products.json.tmp
 public/uploads/
 .env
+categories.json
+categories.json.tmp

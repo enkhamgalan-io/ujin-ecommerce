@@ -8,7 +8,7 @@ const STATUS = {
   delivered: 'Хүргэгдсэн',
   cancelled: 'Цуцалсан',
 };
-const state = { orders: [], products: [], filter: 'all', query: '', days: 0 };
+const state = { orders: [], products: [], categories: [], filter: 'all', query: '', days: 0 };
 
 // ---------- API ----------
 const key = () => sessionStorage.getItem('adminKey') || '';
@@ -31,7 +31,7 @@ const fmtDate = (iso) => new Date(iso).toLocaleString('mn-MN', { month: '2-digit
 
 // ---------- Login ----------
 async function load() {
-  [state.orders, state.products] = await Promise.all([api('/api/admin/orders'), api('/api/admin/products')]);
+  [state.orders, state.products, state.categories] = await Promise.all([api('/api/admin/orders'), api('/api/admin/products'), api('/api/categories')]);
   renderAll();
 }
 $('loginForm').addEventListener('submit', async (e) => {
@@ -214,17 +214,59 @@ $('orderList').addEventListener('change', async (e) => {
 });
 
 // ---------- Products ----------
+const catOf = (id) => state.categories.find((c) => c.id === id);
+const LOOK = { tree: '3D гацуур', wreath: '3D хэлхээ' };
+
+function renderCategories() {
+  $('catList').innerHTML = state.categories.map((c) => {
+    const n = state.products.filter((p) => p.category === c.id).length;
+    return `<li><b>${esc(c.name)}</b><small>${LOOK[c.model] || 'Зургаар'} · ${n} бүтээгдэхүүн</small>
+      <span><button class="ghost" data-cat-rename="${esc(c.id)}">Нэр солих</button><button class="ghost danger" data-cat-del="${esc(c.id)}" ${n ? 'disabled title="Бүтээгдэхүүнтэй төрлийг устгах боломжгүй"' : ''}>Устгах</button></span></li>`;
+  }).join('');
+}
+$('catForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target.elements;
+  try {
+    state.categories.push(await api('/api/admin/categories', { method: 'POST', body: { name: f.catName.value, model: f.catModel.value } }));
+    e.target.reset();
+    renderCategories();
+    toast('Төрөл нэмлээ');
+  } catch (err) { toast(err.message, true); }
+});
+$('catList').addEventListener('click', async (e) => {
+  const rn = e.target.closest('[data-cat-rename]'), del = e.target.closest('[data-cat-del]');
+  const c = catOf((rn || del)?.dataset.catRename || (rn || del)?.dataset.catDel);
+  if (!c) return;
+  try {
+    if (rn) {
+      const name = prompt('Төрлийн шинэ нэр', c.name);
+      if (!name || name === c.name) return;
+      Object.assign(c, await api(`/api/admin/categories/${encodeURIComponent(c.id)}`, { method: 'PUT', body: { name } }));
+      toast('Нэр солигдлоо');
+    } else {
+      if (!confirm(`"${c.name}" төрлийг устгах уу?`)) return;
+      await api(`/api/admin/categories/${encodeURIComponent(c.id)}`, { method: 'DELETE' });
+      state.categories = state.categories.filter((x) => x !== c);
+      toast('Устгалаа');
+    }
+    renderCategories();
+    renderProducts();
+  } catch (err) { toast(err.message, true); }
+});
+
 function renderProducts() {
+  renderCategories();
   $('productList').innerHTML = state.products.length ? state.products.map((p) => `
     <article class="prod ${p.active ? '' : 'off'}">
       <img src="${esc(picture(p))}" alt="">
-      <div class="p-main"><b>${esc(p.name)}</b><small>${esc(p.desc)}</small></div>
+      <div class="p-main"><b>${esc(p.name)}</b><span class="p-cat">${esc(catOf(p.category)?.name || 'Төрөлгүй')}</span><small>${esc(p.desc)}</small></div>
       <span class="p-price">${money(p.price)}</span>
       <label class="switch"><input type="checkbox" data-active="${esc(p.id)}" ${p.active ? 'checked' : ''}> ${p.active ? 'Харагдаж байна' : 'Нуусан'}</label>
       <div class="p-actions"><button class="ghost" data-edit="${esc(p.id)}">Засах</button><button class="ghost danger" data-del="${esc(p.id)}">Устгах</button></div>
     </article>`).join('') : '<p class="empty">Бүтээгдэхүүн алга. Шинээр нэмнэ үү.</p>';
 }
-const payload = (p, patch = {}) => ({ name: p.name, price: p.price, desc: p.desc, type: p.model.type, star: !!p.model.star, img: p.img || '', active: p.active, ...patch });
+const payload = (p, patch = {}) => ({ name: p.name, price: p.price, desc: p.desc, category: p.category, star: !!p.model?.star, img: p.img || '', active: p.active, ...patch });
 async function saveProduct(id, body) {
   const saved = await api(id ? `/api/admin/products/${encodeURIComponent(id)}` : '/api/admin/products', { method: id ? 'PUT' : 'POST', body });
   if (id) state.products = state.products.map((p) => (p.id === id ? saved : p));
@@ -272,18 +314,25 @@ function openProduct(p) {
   F.name.value = p?.name || '';
   F.price.value = p?.price || '';
   F.desc.value = p?.desc || '';
-  F.type.value = p?.model.type || 'tree';
-  F.star.checked = !!p?.model.star;
+  F.category.innerHTML = state.categories.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  F.category.value = p?.category || state.categories[0]?.id || '';
+  F.star.checked = !!p?.model?.star;
   F.active.checked = p ? p.active : true;
   photo = { img: p?.img || '', file: null };
   setPhoto(photo.img);
-  $('starField').hidden = F.type.value !== 'tree';
+  showLook();
   $('productError').textContent = '';
   dlg.showModal();
 }
 $('addProduct').onclick = () => openProduct();
 $('productCancel').onclick = () => dlg.close();
-F.type.onchange = () => ($('starField').hidden = F.type.value !== 'tree');
+// The category decides the look: 3D tree/wreath, or the product photo.
+function showLook() {
+  const model = catOf(F.category.value)?.model;
+  $('starField').hidden = model !== 'tree';
+  $('catHint').textContent = model ? `3D: ${LOOK[model]}. Зураг оруулбал картан дээр зураг нь харагдана.` : 'Энэ төрөл зургаар харагдана — зураг оруулна уу.';
+}
+F.category.onchange = showLook;
 $('photoInput').onchange = (e) => {
   photo.file = e.target.files[0] || null;
   if (photo.file) setPhoto(URL.createObjectURL(photo.file));
@@ -317,7 +366,7 @@ form.addEventListener('submit', async (e) => {
     if (photo.file) photo.img = (await api('/api/admin/upload', { method: 'POST', body: { dataUrl: await shrink(photo.file) } })).img;
     await saveProduct(editing?.id, {
       name: F.name.value, price: Number(F.price.value), desc: F.desc.value,
-      type: F.type.value, star: F.star.checked, active: F.active.checked, img: photo.img,
+      category: F.category.value, star: F.star.checked, active: F.active.checked, img: photo.img,
     });
     dlg.close();
     toast('Хадгаллаа');
