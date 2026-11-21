@@ -6,6 +6,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const { PRODUCTS, money } = window.SHOP;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Phones/tablets and low-core machines get a lighter scene: fewer needles, hairs and flakes,
+// no shadows or antialiasing, and a lower pixel ratio that adapts further if frames run slow.
+const LOW = matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 8) <= 4;
+const DETAIL = LOW ? 0.35 : 1;
+const MAX_DPR = LOW ? 1.25 : 2;
 const TAU = Math.PI * 2;
 const UP = new THREE.Vector3(0, 1, 0);
 const LIGHT_COLORS = ['#ff4040', '#ffc94d', '#46e07a', '#5cb3ff', '#ff7ad9'];
@@ -40,7 +45,7 @@ const GLOW = (() => {
 const tmp = { m: new THREE.Matrix4(), p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3(), d: new THREE.Vector3(), c: new THREE.Color() };
 
 function needleMesh(count) {
-  const geo = new THREE.ConeGeometry(0.02, 0.17, 4);
+  const geo = new THREE.ConeGeometry(0.02, 0.17, 4, 1, true); // open-ended: the base is never seen, half the triangles
   geo.translate(0, 0.085, 0); // pivot at the needle base
   const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.78 }), count);
   mesh.castShadow = true;
@@ -78,7 +83,7 @@ function bulb(group, lights, pos, i, order, size = 0.028) {
 // ---------- Tree ----------
 // Built like a real fir: whorls of drooping branches with side twigs, each covered in short needles
 // that are darker near the trunk and lighter at the fresh tips.
-function makeTree(m, rnd) {
+function makeTree(m, rnd, detail = DETAIL) {
   const g = new THREE.Group();
   const lights = [];
   const H = 1.7, Y0 = 0.67, R = 0.62;
@@ -104,9 +109,9 @@ function makeTree(m, rnd) {
   for (const o of [pot, rim, trunk]) o.castShadow = true;
   g.add(pot, rim, soil, trunk, core);
 
-  const needleGeo = new THREE.ConeGeometry(0.0065, 0.08, 3);
+  const needleGeo = new THREE.ConeGeometry(0.0065, 0.08, 3, 1, true); // open-ended: base never seen
   needleGeo.translate(0, 0.04, 0); // pivot at the needle base
-  const MAX = 64000;
+  const MAX = Math.round(64000 * detail);
   const needles = new THREE.InstancedMesh(needleGeo, new THREE.MeshStandardMaterial({ roughness: 0.82 }), MAX);
   needles.castShadow = true;
   let n = 0;
@@ -124,7 +129,7 @@ function makeTree(m, rnd) {
     for (let s = 0; s <= steps && n < MAX; s++) {
       const f = s / steps;
       base.copy(from).addScaledVector(axis, len * f);
-      for (let k = 0; k < 3 && n < MAX; k++) {
+      for (let k = 0; k < (detail < 1 ? 1 : 3) && n < MAX; k++) {
         const ang = rnd() * TAU;
         radial.copy(side).multiplyScalar(Math.cos(ang)).addScaledVector(up2, Math.sin(ang));
         tmp.d.copy(axis).multiplyScalar(0.5).addScaledVector(radial, 0.9).addScaledVector(UP, 0.1).normalize();
@@ -140,7 +145,7 @@ function makeTree(m, rnd) {
 
   const branches = [];
   const at = (br, t, out) => out.copy(br.start).addScaledVector(br.h, br.len * t).addScaledVector(UP, br.len * (br.droop * t + 0.3 * t * t)); // tip lifts
-  const WHORLS = 18;
+  const WHORLS = detail < 1 ? 13 : 18;
   for (let w = 0; w < WHORLS; w++) {
     const yN = (w + 0.6 * rnd()) / WHORLS;
     const count = Math.round(11 - yN * 6);
@@ -259,13 +264,13 @@ function makeTree(m, rnd) {
 }
 
 // ---------- Wreath ----------
-function makeWreath(m, rnd) {
+function makeWreath(m, rnd, detail = DETAIL) {
   const g = new THREE.Group();
   const lights = [];
   const RR = 0.62, TR = 0.17;
   g.add(new THREE.Mesh(new THREE.TorusGeometry(RR, TR * 0.72, 16, 64), new THREE.MeshStandardMaterial({ color: '#0d2614', roughness: 1 })));
 
-  const N = 3400;
+  const N = Math.round(3400 * Math.max(detail, 0.5));
   const needles = needleMesh(N);
   const snow = [];
   const n = new THREE.Vector3(), t = new THREE.Vector3();
@@ -339,9 +344,9 @@ function makeWreath(m, rnd) {
   return g;
 }
 
-function buildModel(p) {
+function buildModel(p, detail) {
   const rnd = seeded(hash(p.id));
-  return p.model.type === 'wreath' ? makeWreath(p.model, rnd) : makeTree(p.model, rnd);
+  return p.model.type === 'wreath' ? makeWreath(p.model, rnd, detail) : makeTree(p.model, rnd, detail);
 }
 
 function loadGlb(url) {
@@ -380,10 +385,10 @@ function updateLights(model, t, reveal = (t - 0.3) / 1.6) {
 
 // ---------- Renderer + stage ----------
 function makeRenderer(canvas) {
-  const r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  r.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const r = new THREE.WebGLRenderer({ canvas, antialias: !LOW, alpha: true, powerPreference: 'high-performance' });
+  r.setPixelRatio(Math.min(devicePixelRatio, MAX_DPR));
   r.toneMapping = THREE.ACESFilmicToneMapping;
-  r.shadowMap.enabled = true;
+  r.shadowMap.enabled = !LOW;
   r.shadowMap.type = THREE.PCFSoftShadowMap;
   return r;
 }
@@ -491,7 +496,7 @@ function loft(stations, coat, rnd, segs = 28) {
 
 // Hair strands lie back along the part (toward the rump) and droop a little; length and colour come from the region.
 function fur(part, count, coat, hair, rnd) {
-  const geo = new THREE.ConeGeometry(0.0042, 1, 3);
+  const geo = new THREE.ConeGeometry(0.0042, 1, 3, 1, true); // open-ended hair strand
   geo.translate(0, 0.5, 0);
   const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 1 }), count);
   const jit = new THREE.Vector3();
@@ -540,18 +545,18 @@ function makeReindeer() {
   // dark back, brown flanks, pale belly, white rump
   const bodyCoat = (s, v) => Math.cos(v) < -0.45 ? C(0.09, 0.15, 0.6) : s < 0.12 && Math.cos(v) < 0.5 ? C(0.1, 0.08, 0.8) : Math.cos(v) > 0.5 ? C(0.065, 0.42, 0.11) : C(0.07, 0.38, 0.19);
   const torso = loft([[-0.45, 0.66, 0.02, 0.02], [-0.43, 0.67, 0.1, 0.09], [-0.36, 0.67, 0.14, 0.12], [-0.24, 0.65, 0.15, 0.135], [-0.1, 0.64, 0.155, 0.14], [0.04, 0.66, 0.165, 0.14], [0.18, 0.69, 0.17, 0.135], [0.3, 0.68, 0.15, 0.12], [0.38, 0.66, 0.11, 0.09], [0.41, 0.66, 0.02, 0.02]], bodyCoat, rnd);
-  body.add(torso.skin, fur(torso, 12000, bodyCoat, (s, v) => (s < 0.1 ? 0.04 : 0.022), rnd));
+  body.add(torso.skin, fur(torso, Math.round(12000 * DETAIL), bodyCoat, (s, v) => (s < 0.1 ? 0.04 : 0.022), rnd));
 
   // pale neck with a long cream mane hanging underneath
   const neckCoat = (s, v) => (Math.cos(v) < 0.1 ? C(0.1, 0.12, 0.74) : C(0.075, 0.24, 0.36));
   const neck = loft([[0.24, 0.7, 0.12, 0.1], [0.33, 0.8, 0.1, 0.085], [0.41, 0.9, 0.085, 0.072], [0.47, 0.98, 0.072, 0.062], [0.5, 1.01, 0.02, 0.02]], neckCoat, rnd);
-  body.add(neck.skin, fur(neck, 3500, neckCoat, (s, v) => (Math.cos(v) < 0 ? 0.085 * (1 - s * 0.5) : 0.035), rnd));
+  body.add(neck.skin, fur(neck, Math.round(3500 * DETAIL), neckCoat, (s, v) => (Math.cos(v) < 0 ? 0.085 * (1 - s * 0.5) : 0.035), rnd));
 
   const head = new THREE.Group();
   head.position.set(0.47, 1.0, 0);
   const headCoat = (s) => (s > 0.75 ? C(0.07, 0.18, 0.32) : C(0.07, 0.3, 0.23));
   const skull = loft([[-0.03, 0.03, 0.02, 0.02], [-0.01, 0.03, 0.068, 0.064], [0.05, 0.02, 0.074, 0.07], [0.12, -0.01, 0.06, 0.055], [0.18, -0.05, 0.045, 0.042], [0.22, -0.07, 0.035, 0.033], [0.235, -0.075, 0.01, 0.01]], headCoat, rnd);
-  head.add(skull.skin, fur(skull, 1500, headCoat, () => 0.013, rnd));
+  head.add(skull.skin, fur(skull, Math.round(1500 * DETAIL), headCoat, () => 0.013, rnd));
   const dark = new THREE.MeshPhysicalMaterial({ color: '#141010', roughness: 0.35, clearcoat: 0.6 });
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 12), dark);
   nose.position.set(0.228, -0.068, 0);
@@ -751,7 +756,7 @@ function hero() {
   world.add(post);
   scene.add(world);
 
-  const FLAKES = 900;
+  const FLAKES = Math.round(900 * DETAIL);
   const pos = new Float32Array(FLAKES * 3), speed = new Float32Array(FLAKES);
   for (let i = 0; i < FLAKES; i++) {
     pos.set([(Math.random() - 0.5) * 12, Math.random() * 6, (Math.random() - 0.5) * 12], i * 3);
@@ -796,11 +801,15 @@ function hero() {
   if (scrolly) layout();
 
   const clock = new THREE.Clock();
+  let slow = 1 / 60, frames = 0;
   const tick = () => {
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
     if (scrolly) {
-      p += (progress() - p) * Math.min(1, dt * 7); // ease toward the scroll position so wheel steps glide
-      layout();
+      const target = progress();
+      if (Math.abs(target - p) > 1e-4) {
+        p += (target - p) * Math.min(1, dt * 7); // ease toward the scroll position so wheel steps glide
+        layout();
+      }
       for (let i = 0; i < FLAKES; i++) {
         let y = pos[i * 3 + 1] - speed[i] * dt;
         if (y < 0) y += 6;
@@ -859,6 +868,9 @@ function hero() {
     camera.position.set(Math.sin(az) * dist, THREE.MathUtils.lerp(2.5, 1.7, smooth(0, 0.5, p)) + lift * 0.5, Math.cos(az) * dist);
     camera.lookAt(0, 1.35 + lift * 0.4, 0);
     renderer.render(scene, camera);
+    // Adaptive resolution: if frames average slower than ~40fps, step the pixel ratio down (never back up).
+    slow = slow * 0.95 + dt * 0.05;
+    if (++frames % 60 === 0 && slow > 0.025 && renderer.getPixelRatio() > 0.75) renderer.setPixelRatio(Math.max(0.75, renderer.getPixelRatio() - 0.25));
   };
   // Only animate while the story is on screen and no dialog covers it.
   let visible = true;
@@ -879,7 +891,7 @@ async function thumbnails() {
   const { scene, ground } = makeStage(renderer);
   const camera = new THREE.PerspectiveCamera(28, 1);
   for (const p of todo) {
-    const model = buildModel(p);
+    const model = buildModel(p, 0.35); // card thumbnails are small, so a light model looks the same
     updateLights(model, 99);
     ground.visible = model.userData.ground;
     scene.add(model);

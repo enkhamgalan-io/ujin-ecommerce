@@ -75,10 +75,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 
 /* ---------- Twinkling string lights ---------- */
 .lights { position: absolute; top: -6px; left: 0; right: 0; margin: 0; padding: 0; display: flex; justify-content: space-around; list-style: none; z-index: 3; border-top: 2px solid #3a0a12; }
-.lights li { width: 12px; height: 22px; border-radius: 50%; margin-top: 12px; position: relative; background: var(--c); opacity: .22; animation: twinkle 1.6s infinite ease-in-out alternate; }
+.lights li { width: 12px; height: 22px; border-radius: 50%; margin-top: 12px; position: relative; background: var(--c); box-shadow: 0 4px 22px 5px var(--c); opacity: .22; animation: twinkle 1.6s infinite ease-in-out alternate; }
 .lights li::before { content: ''; position: absolute; top: -6px; left: 2px; width: 8px; height: 7px; background: #3a0a12; border-radius: 3px; }
 .lights li:nth-child(3n) { animation-duration: 2.2s; }
-@keyframes twinkle { 0%, 40% { opacity: 1; box-shadow: 0 4px 22px 5px var(--c); } 100% { opacity: .25; box-shadow: none; } }
+@keyframes twinkle { 0%, 40% { opacity: 1; } 100% { opacity: .25; } } /* opacity only: animating box-shadow repaints every frame */
 
 /* ---------- Buttons ---------- */
 .btn {

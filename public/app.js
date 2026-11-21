@@ -12,7 +12,7 @@ for (let i = 0; i < 24; i++) {
   lights.append(li);
 }
 const snow = document.querySelector('.snow');
-for (let i = 0; i < 40; i++) {
+for (let i = 0, n = matchMedia('(pointer: coarse)').matches ? 14 : 40; i < n; i++) { // fewer CSS flakes on phones
   const f = document.createElement('i');
   f.textContent = i % 3 ? '•' : '❄';
   f.style.left = Math.random() * 100 + 'vw';
