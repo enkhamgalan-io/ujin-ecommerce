@@ -91,6 +91,37 @@
 
   <footer>Шинэ оны мэнд хүргэе!</footer>
 
+  <dialog id="product" class="product-dlg" aria-labelledby="pdName">
+    <div class="pd-gallery">
+      <img id="pdMain" src="img/gift.svg" alt="">
+      <div class="pd-thumbs" id="pdThumbs"></div>
+    </div>
+    <div class="pd-info">
+      <button class="close" data-close aria-label="Хаах"><svg class="icon"><use href="#i-close"/></svg></button>
+      <p class="pd-cat" id="pdCat"></p>
+      <h2 id="pdName"></h2>
+      <p class="pd-desc" id="pdDesc"></p>
+      <p class="stock" id="pdStock"></p>
+      <div class="row">
+        <span class="price" id="pdPrice"></span>
+        <button class="btn" id="pdAdd" data-add="">Сагслах</button>
+      </div>
+      <button class="ghost-btn needs-3d" id="pd3d" data-view=""><svg class="icon"><use href="#i-cube"/></svg> 3D-р эргүүлж харах</button>
+
+      <section class="comments" aria-labelledby="cmTitle">
+        <h3 id="cmTitle">Сэтгэгдэл</h3>
+        <ul class="cm-list" id="pdComments"></ul>
+        <form id="commentForm">
+          <label>Нэр <input name="name" required maxlength="40" autocomplete="given-name"></label>
+          <label>Сэтгэгдэл <textarea name="text" required minlength="2" maxlength="500" rows="3" placeholder="Бүтээгдэхүүний талаар бичээрэй"></textarea></label>
+          <label class="hp" aria-hidden="true">Вэбсайт <input name="website" tabindex="-1" autocomplete="off"></label>
+          <p class="form-msg" id="commentMsg" role="status"></p>
+          <button class="btn">Илгээх</button>
+        </form>
+      </section>
+    </div>
+  </dialog>
+
   <dialog id="viewer" class="viewer" aria-labelledby="vName">
     <div class="viewer-stage">
       <canvas id="vCanvas"></canvas>
@@ -146,6 +177,8 @@
       <button class="btn" data-close>Дэлгүүр рүү буцах</button>
     </div>
   </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="shop.js"></script>
   <script src="app.js"></script>

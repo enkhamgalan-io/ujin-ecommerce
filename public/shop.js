@@ -21,7 +21,8 @@
       model: { type: 'wreath', snow: 0.5, cones: 0, berries: 5, colors: ['#ffd166', '#c8102e'] } },
   ];
   // Fallback picture until the 3D thumbnail renders (or if WebGL is unavailable).
-  const picture = (p) => p.img || (p.model ? `img/${p.model.type}.svg` : 'img/gift.svg'); // photo-only products without a photo yet
+  // First uploaded photo, else the 3D thumbnail rendered in the browser (p.img), else a placeholder.
+  const picture = (p) => p.images?.[0] || p.img || (p.model ? `img/${p.model.type}.svg` : 'img/gift.svg');
 
   // `products` defaults to PRODUCTS: the browser fills it from /api/products, the server passes its own list.
   function calcTotals(items, products = PRODUCTS) {

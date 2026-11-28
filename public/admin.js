@@ -8,7 +8,7 @@ const STATUS = {
   delivered: 'Хүргэгдсэн',
   cancelled: 'Цуцалсан',
 };
-const state = { orders: [], products: [], categories: [], filter: 'all', query: '', days: 0 };
+const state = { orders: [], products: [], categories: [], comments: [], filter: 'all', cmFilter: 'pending', query: '', days: 0 };
 
 // ---------- API ----------
 const key = () => sessionStorage.getItem('adminKey') || '';
@@ -31,7 +31,7 @@ const fmtDate = (iso) => new Date(iso).toLocaleString('mn-MN', { month: '2-digit
 
 // ---------- Login ----------
 async function load() {
-  [state.orders, state.products, state.categories] = await Promise.all([api('/api/admin/orders'), api('/api/admin/products'), api('/api/categories')]);
+  [state.orders, state.products, state.categories, state.comments] = await Promise.all([api('/api/admin/orders'), api('/api/admin/products'), api('/api/categories'), api('/api/admin/comments')]);
   renderAll();
 }
 $('loginForm').addEventListener('submit', async (e) => {
@@ -60,7 +60,7 @@ $('refresh').onclick = () => load().then(() => toast('Шинэчиллээ')).ca
 
 // ---------- Tabs (hash routing, so a refresh stays on the same tab) ----------
 function showTab() {
-  const tab = ['dashboard', 'orders', 'products'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'dashboard';
+  const tab = ['dashboard', 'orders', 'products', 'comments'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'dashboard';
   for (const a of document.querySelectorAll('[data-tab]')) a.setAttribute('aria-selected', String(a.dataset.tab === tab));
   for (const v of document.querySelectorAll('.view')) v.hidden = v.id !== 'view-' + tab;
 }
@@ -70,10 +70,54 @@ function renderAll() {
   renderDashboard();
   renderOrders();
   renderProducts();
+  renderComments();
   const n = state.orders.filter((o) => o.status === 'new').length;
   $('newBadge').hidden = !n;
   $('newBadge').textContent = n;
 }
+
+// ---------- Comments (held for approval) ----------
+$('cmFilter').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cm-filter]');
+  if (b) { state.cmFilter = b.dataset.cmFilter; renderComments(); }
+});
+function renderComments() {
+  const pending = state.comments.filter((c) => c.status === 'pending').length;
+  $('cmBadge').hidden = !pending;
+  $('cmBadge').textContent = pending;
+  const count = (k) => state.comments.filter((c) => k === 'all' || c.status === k).length;
+  $('cmFilter').innerHTML = [['pending', 'Хүлээгдэж буй'], ['approved', 'Нийтлэгдсэн'], ['all', 'Бүгд']].map(([k, l]) =>
+    `<button data-cm-filter="${k}" aria-pressed="${state.cmFilter === k}">${l} <span>${count(k)}</span></button>`).join('');
+  const list = state.comments.filter((c) => state.cmFilter === 'all' || c.status === state.cmFilter);
+  $('cmList').innerHTML = list.length ? list.map((c) => `
+    <article class="comment">
+      <div class="o-id"><b>${esc(c.name)}</b><time>${fmtDate(c.createdAt)}</time></div>
+      <div class="cm-body"><span class="p-cat">${esc(c.productName)}</span><p>${esc(c.text)}</p></div>
+      <span class="badge ${c.status === 'approved' ? 's-delivered' : 's-new'}">${c.status === 'approved' ? 'Нийтлэгдсэн' : 'Хүлээгдэж буй'}</span>
+      <div class="p-actions">
+        ${c.status === 'approved' ? `<button class="ghost" data-cm="${esc(c.id)}" data-to="pending">Нуух</button>` : `<button class="btn" data-cm="${esc(c.id)}" data-to="approved">Зөвшөөрөх</button>`}
+        <button class="ghost danger" data-cm-del="${esc(c.id)}">Устгах</button>
+      </div>
+    </article>`).join('') : '<p class="empty">Энд сэтгэгдэл алга.</p>';
+}
+$('cmList').addEventListener('click', async (e) => {
+  const set = e.target.closest('[data-cm]'), del = e.target.closest('[data-cm-del]');
+  const id = set?.dataset.cm || del?.dataset.cmDel;
+  if (!id) return;
+  try {
+    if (set) {
+      const saved = await api(`/api/admin/comments/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status: set.dataset.to } });
+      state.comments = state.comments.map((c) => (c.id === id ? { ...c, status: saved.status } : c));
+      toast(saved.status === 'approved' ? 'Дэлгүүрт нийтлэгдлээ' : 'Нууллаа');
+    } else {
+      if (!confirm('Энэ сэтгэгдлийг устгах уу?')) return;
+      await api(`/api/admin/comments/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      state.comments = state.comments.filter((c) => c.id !== id);
+      toast('Устгалаа');
+    }
+    renderComments();
+  } catch (err) { toast(err.message, true); }
+});
 
 // ---------- Dashboard ----------
 $('period').addEventListener('click', (e) => {
@@ -113,6 +157,11 @@ function renderDashboard() {
     <li><div class="top-row"><span>${esc(name)}</span><b>${money(t.sum)}</b></div>
       <div class="top-bar"><i style="width:${(t.sum / max) * 100}%"></i></div><small>${t.qty} ширхэг</small></li>`).join('')
     : '<li class="empty">Борлуулалт хараахан алга</li>';
+
+  const low = state.products.filter((p) => p.stock !== null && p.stock <= 2).sort((a, b) => a.stock - b.stock);
+  $('lowStock').innerHTML = low.length ? low.map((p) =>
+    `<li><span>${esc(p.name)}</span><b class="${p.stock ? '' : 'out'}">${p.stock ? p.stock + ' үлдсэн' : 'Дууссан'}</b></li>`).join('')
+    : '<li class="empty">Бүх бараа хангалттай байна</li>';
 
   renderChart();
 }
@@ -261,12 +310,12 @@ function renderProducts() {
     <article class="prod ${p.active ? '' : 'off'}">
       <img src="${esc(picture(p))}" alt="">
       <div class="p-main"><b>${esc(p.name)}</b><span class="p-cat">${esc(catOf(p.category)?.name || 'Төрөлгүй')}</span><small>${esc(p.desc)}</small></div>
-      <span class="p-price">${money(p.price)}</span>
+      <span class="p-price">${money(p.price)}<small class="${p.stock === 0 ? 'out' : ''}">${p.stock == null ? 'Тоолохгүй' : p.stock === 0 ? 'Дууссан' : `Үлдэгдэл ${p.stock}`}</small></span>
       <label class="switch"><input type="checkbox" data-active="${esc(p.id)}" ${p.active ? 'checked' : ''}> ${p.active ? 'Харагдаж байна' : 'Нуусан'}</label>
       <div class="p-actions"><button class="ghost" data-edit="${esc(p.id)}">Засах</button><button class="ghost danger" data-del="${esc(p.id)}">Устгах</button></div>
     </article>`).join('') : '<p class="empty">Бүтээгдэхүүн алга. Шинээр нэмнэ үү.</p>';
 }
-const payload = (p, patch = {}) => ({ name: p.name, price: p.price, desc: p.desc, category: p.category, star: !!p.model?.star, img: p.img || '', active: p.active, ...patch });
+const payload = (p, patch = {}) => ({ name: p.name, price: p.price, desc: p.desc, category: p.category, star: !!p.model?.star, images: p.images || [], stock: p.stock, active: p.active, ...patch });
 async function saveProduct(id, body) {
   const saved = await api(id ? `/api/admin/products/${encodeURIComponent(id)}` : '/api/admin/products', { method: id ? 'PUT' : 'POST', body });
   if (id) state.products = state.products.map((p) => (p.id === id ? saved : p));
@@ -300,13 +349,24 @@ $('productList').addEventListener('click', async (e) => {
 
 // product dialog
 const dlg = $('productDialog'), form = $('productForm'), F = form.elements; // not F.name: that is the form's own name attribute
-let editing = null, photo = { img: '', file: null };
-function setPhoto(src) {
-  $('photoPreview').src = src || '';
-  $('photoPreview').hidden = !src;
-  $('photoRemove').hidden = !src;
-  $('photoHint').hidden = !!src;
+// Photos in the form: saved ones have a `path`, new ones a `file` that uploads on save. First = main photo.
+let editing = null, pics = [];
+function renderPics() {
+  $('pics').innerHTML = pics.map((p, i) => `
+    <figure class="${i === 0 ? 'main' : ''}">
+      <img src="${esc(p.src)}" alt="">
+      <figcaption>${i === 0 ? 'Гол зураг' : `<button type="button" class="ghost" data-pic-main="${i}">Гол болгох</button>`}
+        <button type="button" class="ghost danger" data-pic-del="${i}" aria-label="Зураг хасах">Хасах</button></figcaption>
+    </figure>`).join('');
+  $('photoHint').hidden = pics.length > 0;
+  $('photoInput').disabled = pics.length >= 8;
 }
+$('pics').addEventListener('click', (e) => {
+  const main = e.target.closest('[data-pic-main]'), del = e.target.closest('[data-pic-del]');
+  if (main) pics.unshift(...pics.splice(+main.dataset.picMain, 1));
+  if (del) pics.splice(+del.dataset.picDel, 1);
+  renderPics();
+});
 function openProduct(p) {
   editing = p || null;
   $('pTitle').textContent = p ? 'Бүтээгдэхүүн засах' : 'Шинэ бүтээгдэхүүн';
@@ -318,8 +378,9 @@ function openProduct(p) {
   F.category.value = p?.category || state.categories[0]?.id || '';
   F.star.checked = !!p?.model?.star;
   F.active.checked = p ? p.active : true;
-  photo = { img: p?.img || '', file: null };
-  setPhoto(photo.img);
+  F.stock.value = p?.stock ?? '';
+  pics = (p?.images || []).map((path) => ({ path, src: path }));
+  renderPics();
   showLook();
   $('productError').textContent = '';
   dlg.showModal();
@@ -330,14 +391,16 @@ $('productCancel').onclick = () => dlg.close();
 function showLook() {
   const model = catOf(F.category.value)?.model;
   $('starField').hidden = model !== 'tree';
-  $('catHint').textContent = model ? `3D: ${LOOK[model]}. Зураг оруулбал картан дээр зураг нь харагдана.` : 'Энэ төрөл зургаар харагдана — зураг оруулна уу.';
+  $('catHint').textContent = model ? `${LOOK[model]} дүрстэй. Зураг оруулбал картан дээр эхний зураг нь харагдана.` : 'Энэ төрөл зургаар харагдана — зураг оруулна уу.';
 }
 F.category.onchange = showLook;
 $('photoInput').onchange = (e) => {
-  photo.file = e.target.files[0] || null;
-  if (photo.file) setPhoto(URL.createObjectURL(photo.file));
+  const files = [...e.target.files].slice(0, 8 - pics.length);
+  if (e.target.files.length > files.length) toast('Хамгийн ихдээ 8 зураг', true);
+  pics.push(...files.map((file) => ({ file, src: URL.createObjectURL(file) })));
+  e.target.value = '';
+  renderPics();
 };
-$('photoRemove').onclick = () => { photo = { img: '', file: null }; $('photoInput').value = ''; setPhoto(''); };
 
 // Phone photos are often 5–10MB: shrink to 1400px JPEG in the browser before uploading.
 function shrink(file, max = 1400) {
@@ -363,10 +426,11 @@ form.addEventListener('submit', async (e) => {
   btn.textContent = 'Хадгалж байна…';
   $('productError').textContent = '';
   try {
-    if (photo.file) photo.img = (await api('/api/admin/upload', { method: 'POST', body: { dataUrl: await shrink(photo.file) } })).img;
+    for (const p of pics) if (!p.path) p.path = (await api('/api/admin/upload', { method: 'POST', body: { dataUrl: await shrink(p.file) } })).img;
     await saveProduct(editing?.id, {
       name: F.name.value, price: Number(F.price.value), desc: F.desc.value,
-      category: F.category.value, star: F.star.checked, active: F.active.checked, img: photo.img,
+      category: F.category.value, star: F.star.checked, active: F.active.checked,
+      images: pics.map((p) => p.path), stock: F.stock.value === '' ? null : Number(F.stock.value),
     });
     dlg.close();
     toast('Хадгаллаа');

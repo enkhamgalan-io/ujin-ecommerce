@@ -1,5 +1,5 @@
 const assert = require('assert');
-const { validateOrder, validateProduct, validateCategory, STATUSES, SEED_CATEGORIES: CATS } = require('./server.js');
+const { validateOrder, validateProduct, validateCategory, validateComment, adjustStock, STATUSES, SEED_CATEGORIES: CATS } = require('./server.js');
 const { calcTotals, PRODUCTS, esc } = globalThis.SHOP;
 
 // shipping rule: 7000 below 50,000, free from 50,000
@@ -23,10 +23,13 @@ assert.deepStrictEqual([prod.name, prod.price, prod.active, prod.model.type, pro
 assert.strictEqual(validateProduct({ name: 'Хэлхээ', price: 9000, category: 'wreath', star: true }, null, CATS).model.star, false);
 const kept = validateProduct({ name: 'a', price: 1000, category: 'tree' }, { model: { type: 'tree', snow: 0.75 } }, CATS);
 assert.strictEqual(kept.model.snow, 0.75); // editing keeps the existing 3D look
-for (const bad of [{ name: '' }, { price: 12.5 }, { price: 50 }, { img: 'javascript:alert(1)' }, { img: '../server.js' }, { desc: 'x'.repeat(301) }, { category: 'nope' }, { category: undefined }]) {
+for (const bad of [{ name: '' }, { price: 12.5 }, { price: 50 }, { images: ['javascript:alert(1)'] }, { images: ['../server.js'] }, { images: Array(9).fill('uploads/a.jpg') }, { stock: -1 }, { stock: 1.5 }, { stock: 'many' }, { desc: 'x'.repeat(301) }, { category: 'nope' }, { category: undefined }]) {
   assert.throws(() => validateProduct({ name: 'a', price: 1000, category: 'tree', ...bad }, null, CATS), JSON.stringify(bad));
 }
-assert.strictEqual(validateProduct({ name: 'a', price: 1000, category: 'tree', img: 'uploads/abc-12.jpg' }, null, CATS).img, 'uploads/abc-12.jpg');
+const withPics = validateProduct({ name: 'a', price: 1000, category: 'tree', images: ['uploads/abc-12.jpg', 'uploads/d-3.webp'], stock: 4 }, null, CATS);
+assert.deepStrictEqual([withPics.images, withPics.stock], [['uploads/abc-12.jpg', 'uploads/d-3.webp'], 4]);
+assert.strictEqual(validateProduct({ name: 'a', price: 1000, category: 'tree', stock: '' }, null, CATS).stock, null); // empty = not tracked
+assert.strictEqual(validateProduct({ name: 'a', price: 1000, category: 'tree', stock: 0 }, null, CATS).stock, 0);
 // photo-only categories carry no 3D model; switching a tree into one drops it
 const card = validateProduct({ name: 'Карт', price: 3000, category: 'card', star: true }, { model: { type: 'tree' } }, CATS);
 assert.deepStrictEqual([card.category, card.model], ['card', undefined]);
@@ -39,6 +42,23 @@ assert.throws(() => validateCategory({ name: 'лааны тавиур' }, CATS))
 assert.strictEqual(validateCategory({ name: 'Лааны тавиур' }, CATS, 'candle').name, 'Лааны тавиур'); // renaming to itself is fine
 assert.deepStrictEqual(STATUSES, ['new', 'confirmed', 'shipping', 'delivered', 'cancelled']);
 assert.strictEqual(esc('<img src=x onerror="a">&'), '&#60;img src=x onerror=&#34;a&#34;&#62;&#38;');
+
+// stock: lines for the same product add up; a shortfall changes nothing; returning adds back; untracked is ignored
+const shelf = () => [{ id: 'a', name: 'A', stock: 3 }, { id: 'b', name: 'B', stock: null }];
+let s1 = adjustStock(shelf(), [{ id: 'a', qty: 2 }, { id: 'b', qty: 50 }], -1);
+assert.deepStrictEqual(s1.map((p) => p.stock), [1, null]);
+const s2 = shelf();
+assert.throws(() => adjustStock(s2, [{ id: 'a', qty: 2 }, { id: 'a', qty: 2 }], -1), /3 ширхэг/);
+assert.strictEqual(s2[0].stock, 3);
+assert.throws(() => adjustStock([{ id: 'a', name: 'A', stock: 0 }], [{ id: 'a', qty: 1 }], -1), /дууссан/);
+assert.strictEqual(adjustStock(s1, [{ id: 'a', qty: 2 }], 1)[0].stock, 3);
+assert.doesNotThrow(() => adjustStock(shelf(), [{ id: 'gone', qty: 1 }], -1)); // deleted product
+
+// comments
+assert.deepStrictEqual(validateComment({ name: ' Сараа ', text: ' Маш гоё! ' }), { name: 'Сараа', text: 'Маш гоё!' });
+for (const bad of [{ name: '', text: 'ok ok' }, { name: 'a', text: 'x' }, { name: 'a', text: 'x'.repeat(501) }, { name: 'a', text: 'hello', website: 'spam.com' }]) {
+  assert.throws(() => validateComment(bad), JSON.stringify(bad));
+}
 
 // New Year countdown
 const { daysToNewYear } = globalThis.SHOP;

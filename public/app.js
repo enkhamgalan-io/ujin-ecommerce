@@ -60,6 +60,19 @@ try { cart = JSON.parse(localStorage.getItem('cart')); } catch {}
 if (!Array.isArray(cart)) cart = [];
 const save = () => localStorage.setItem('cart', JSON.stringify(cart));
 
+// Stock: null = not tracked. `room` = how many more of this product fit in the cart.
+const inCart = (id) => cart.find((l) => l.id === id)?.qty || 0;
+const room = (p) => (p.stock == null ? 99 : p.stock) - inCart(p.id);
+const stockText = (p) => p.stock == null ? '' : p.stock === 0 ? 'Дууссан' : p.stock <= 3 ? `Сүүлийн ${p.stock} ширхэг` : `Үлдэгдэл: ${p.stock}`;
+let toastTimer;
+function toast(text) {
+  $('toast').textContent = text;
+  $('toast').classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').classList.remove('show'), 2600);
+}
+const noRoomText = (p) => (p.stock ? `${p.stock} ширхэг л үлдсэн байна` : 'Дууссан байна');
+
 function add(id) {
   const line = cart.find((l) => l.id === id);
   if (line) line.qty = Math.min(99, line.qty + 1); else cart.push({ id, qty: 1 });
@@ -70,6 +83,8 @@ function add(id) {
 }
 function change(id, d) {
   const line = cart.find((l) => l.id === id);
+  const p = PRODUCTS.find((x) => x.id === id);
+  if (d > 0 && p && room(p) <= 0) return toast(noRoomText(p));
   line.qty = Math.min(99, line.qty + d);
   if (line.qty < 1) cart = cart.filter((l) => l !== line);
   save(); render();
@@ -112,15 +127,16 @@ const renderGrid = () => {
   $('grid').innerHTML = shown.length ? shown.map((p) => `
   <article class="card">
     <div class="pic">
-      <img src="${esc(picture(p))}" alt="${esc(p.name)}" data-thumb="${esc(p.id)}">
+      <button class="pic-open" data-open="${esc(p.id)}" aria-label="${esc(p.name)} — дэлгэрэнгүй"><img src="${esc(picture(p))}" alt="${esc(p.name)}" data-thumb="${esc(p.id)}"></button>
+      ${p.stock != null && p.stock <= 3 ? `<span class="stock-badge ${p.stock ? '' : 'out'}">${stockText(p)}</span>` : ''}
       ${p.model ? `<button class="view3d" data-view="${esc(p.id)}" aria-label="${esc(p.name)} — 3D-р харах"><svg class="icon"><use href="#i-cube"/></svg> 3D</button>` : ''}
     </div>
     <div class="body">
-      <h3>${esc(p.name)}</h3>
+      <h3><button class="name-open" data-open="${esc(p.id)}">${esc(p.name)}</button></h3>
       <p>${esc(p.desc)}</p>
       <div class="row">
         <span class="price">${money(p.price)}</span>
-        <button class="btn" data-add="${esc(p.id)}">Сагслах</button>
+        ${p.stock === 0 ? '<button class="btn" disabled>Дууссан</button>' : `<button class="btn" data-add="${esc(p.id)}">Сагслах</button>`}
       </div>
     </div>
   </article>`).join('') : '<p class="sub">Удахгүй шинэ бүтээгдэхүүн нэмэгдэнэ.</p>';
@@ -130,6 +146,8 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-add]');
   if (!b) return;
   const id = b.dataset.add;
+  const p = PRODUCTS.find((x) => x.id === id);
+  if (p && room(p) <= 0) return toast(noRoomText(p));
   const viewer = b.closest('dialog');
   if (viewer) viewer.close(); // fly from the card, since the open dialog covers the cart button
   await fly(document.querySelector(`img[data-thumb="${id}"]`));
@@ -146,7 +164,7 @@ function render() {
       <div class="qty">
         <button data-q="${esc(l.id)}" data-d="-1" aria-label="Хасах">−</button>
         <span>${l.qty}</span>
-        <button data-q="${esc(l.id)}" data-d="1" aria-label="Нэмэх">+</button>
+        <button data-q="${esc(l.id)}" data-d="1" aria-label="Нэмэх" ${room(PRODUCTS.find((p) => p.id === l.id)) <= 0 ? 'disabled' : ''}>+</button>
       </div>
     </li>`).join('');
   const empty = cart.length === 0;
@@ -164,6 +182,71 @@ function render() {
 }
 $('cartItems').addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) change(b.dataset.q, Number(b.dataset.d)); });
 document.addEventListener('thumbs', render); // 3D thumbnails are ready
+
+// ---------- Product detail: photos, stock, comments ----------
+const fmtDay = (iso) => new Date(iso).toLocaleDateString('mn-MN', { year: 'numeric', month: '2-digit', day: '2-digit' });
+let detailId = null;
+function showPhoto(src) {
+  $('pdMain').src = src;
+  for (const t of $('pdThumbs').children) t.setAttribute('aria-pressed', String(t.dataset.src === src));
+}
+async function openDetail(id) {
+  const p = PRODUCTS.find((x) => x.id === id);
+  if (!p) return;
+  detailId = id;
+  const photos = p.images?.length ? p.images : [picture(p)];
+  $('pdThumbs').innerHTML = photos.length > 1 ? photos.map((src, i) =>
+    `<button data-src="${esc(src)}" aria-label="Зураг ${i + 1}"><img src="${esc(src)}" alt=""></button>`).join('') : '';
+  showPhoto(photos[0]);
+  $('pdMain').alt = p.name;
+  $('pdCat').textContent = CATEGORIES.find((c) => c.id === p.category)?.name || '';
+  $('pdName').textContent = p.name;
+  $('pdDesc').textContent = p.desc;
+  $('pdStock').textContent = stockText(p);
+  $('pdStock').className = 'stock' + (p.stock === 0 ? ' out' : '');
+  $('pdPrice').textContent = money(p.price);
+  $('pdAdd').dataset.add = p.id;
+  $('pdAdd').disabled = p.stock === 0;
+  $('pdAdd').textContent = p.stock === 0 ? 'Дууссан' : 'Сагслах';
+  $('pd3d').hidden = !p.model; // also hidden by CSS until three-scene.js has loaded
+  $('pd3d').dataset.view = p.id;
+  $('commentMsg').textContent = '';
+  $('pdComments').innerHTML = '<li class="cm-empty">Ачаалж байна…</li>';
+  $('product').showModal();
+  try {
+    const list = await getJSON(`/api/products/${encodeURIComponent(id)}/comments`);
+    if (detailId !== id) return;
+    $('pdComments').innerHTML = list.length ? list.map((c) =>
+      `<li><div class="cm-head"><b>${esc(c.name)}</b><time>${fmtDay(c.createdAt)}</time></div><p>${esc(c.text)}</p></li>`).join('')
+      : '<li class="cm-empty">Одоогоор сэтгэгдэл алга. Эхнийх нь болоорой!</li>';
+  } catch {
+    $('pdComments').innerHTML = '<li class="cm-empty">Сэтгэгдлийг ачаалж чадсангүй.</li>';
+  }
+}
+document.addEventListener('click', (e) => {
+  const o = e.target.closest('[data-open]');
+  if (o) openDetail(o.dataset.open);
+});
+$('pdThumbs').addEventListener('click', (e) => { const t = e.target.closest('[data-src]'); if (t) showPhoto(t.dataset.src); });
+$('commentForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = e.target.querySelector('.btn');
+  btn.disabled = true;
+  try {
+    const res = await fetch(`/api/products/${encodeURIComponent(detailId)}/comments`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Илгээж чадсангүй');
+    e.target.reset();
+    $('commentMsg').textContent = 'Баярлалаа! Сэтгэгдэл тань шалгагдсаны дараа харагдана.';
+  } catch (err) {
+    $('commentMsg').textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 // ---------- Dialogs + checkout ----------
 const dlg = $('cart');
@@ -187,6 +270,7 @@ $('checkout').addEventListener('submit', async (e) => {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
     cart = []; save(); render(); e.target.reset();
+    loadProducts().then(() => { renderGrid(); render(); }); // stock changed
     $('orderId').textContent = data.id;
     $('cartBody').hidden = true;
     $('done').hidden = false;
@@ -200,12 +284,14 @@ $('checkout').addEventListener('submit', async (e) => {
 
 // Products are managed in the admin and served by /api/products; the list in shop.js is only a fallback.
 const getJSON = (url) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))));
-window.SHOP.ready = Promise.all([getJSON('/api/products'), getJSON('/api/categories')])
-  .then(([list, cats]) => {
-    PRODUCTS.splice(0, PRODUCTS.length, ...list); // same array, so three-scene.js sees the update
+function loadProducts() {
+  return Promise.all([getJSON('/api/products'), getJSON('/api/categories')]).then(([list, cats]) => {
+    const rendered = new Map(PRODUCTS.map((p) => [p.id, p.img])); // keep 3D thumbnails already drawn in this tab
+    PRODUCTS.splice(0, PRODUCTS.length, ...list.map((p) => ({ ...p, img: rendered.get(p.id) }))); // same array, so three-scene.js sees it
     CATEGORIES.splice(0, CATEGORIES.length, ...cats);
-  })
-  .catch(() => {});
+  });
+}
+window.SHOP.ready = loadProducts().catch(() => {});
 window.SHOP.ready.then(() => {
   cart = cart.filter((l) => PRODUCTS.some((p) => p.id === l.id)); // drop products removed since the visit
   save();

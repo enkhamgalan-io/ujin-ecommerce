@@ -29,6 +29,7 @@
         <a role="tab" href="#dashboard" data-tab="dashboard">Хянах самбар</a>
         <a role="tab" href="#orders" data-tab="orders">Захиалга <b id="newBadge" hidden></b></a>
         <a role="tab" href="#products" data-tab="products">Бүтээгдэхүүн</a>
+        <a role="tab" href="#comments" data-tab="comments">Сэтгэгдэл <b id="cmBadge" hidden></b></a>
       </nav>
       <button class="ghost" id="refresh">Шинэчлэх</button>
       <button class="ghost" id="logout">Гарах</button>
@@ -64,7 +65,18 @@
           <h3>Их зарагдсан</h3>
           <ol class="top" id="topList"></ol>
         </section>
+        <section class="panel">
+          <h3>Үлдэгдэл бага</h3>
+          <ul class="statuses" id="lowStock"></ul>
+        </section>
       </div>
+    </section>
+
+    <!-- Comments -->
+    <section class="view" id="view-comments" role="tabpanel" hidden>
+      <div class="view-head"><h2>Сэтгэгдэл</h2></div>
+      <div class="chips" id="cmFilter"></div>
+      <div id="cmList" class="orders"></div>
     </section>
 
     <!-- Orders -->
@@ -113,12 +125,12 @@
         <label class="check" id="starField"><input type="checkbox" name="star"> Оройд нь од</label>
       </div>
       <p class="hint" id="catHint"></p>
+      <label>Үлдэгдэл <input name="stock" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="Хоосон бол тоолохгүй"></label>
       <fieldset class="photo">
-        <legend>Зураг</legend>
-        <img id="photoPreview" src="img/tree.svg" alt="Сонгосон зураг" hidden>
-        <p class="hint" id="photoHint">Зураг оруулаагүй бол 3D дүрсээр харагдана.</p>
-        <input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp">
-        <button type="button" class="ghost" id="photoRemove" hidden>Зураг хасах</button>
+        <legend>Зургууд <small>(8 хүртэл, эхнийх нь гол зураг)</small></legend>
+        <div class="pics" id="pics"></div>
+        <p class="hint" id="photoHint">Зураг оруулаагүй бол 3D дүрс эсвэл бэлгийн хайрцаг харагдана.</p>
+        <input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp" multiple>
       </fieldset>
       <label class="check"><input type="checkbox" name="active" checked> Дэлгүүрт харагдана</label>
       <p class="error" id="productError" role="alert"></p>

@@ -18,6 +18,7 @@ const UPLOADS = path.join(PUBLIC, 'uploads');
 const ORDERS = path.join(__dirname, 'orders.json');
 const PRODUCTS = path.join(__dirname, 'products.json');
 const CATEGORIES = path.join(__dirname, 'categories.json');
+const COMMENTS = path.join(__dirname, 'comments.json');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream' };
 const STATUSES = ['new', 'confirmed', 'shipping', 'delivered', 'cancelled'];
 
@@ -43,7 +44,26 @@ function readCategories() {
 }
 function readProducts() {
   if (!fs.existsSync(PRODUCTS)) writeJSON(PRODUCTS, SEED.map((p) => ({ ...p, active: true })));
-  return readJSON(PRODUCTS, []).map((p) => (p.category ? p : { ...p, category: p.model?.type || 'tree' })); // products from before categories
+  // Older files: no category (map from the 3D type), a single `img` instead of `images`, no stock (= not tracked).
+  return readJSON(PRODUCTS, []).map(({ img, ...p }) => ({
+    ...p,
+    category: p.category || p.model?.type || 'tree',
+    images: p.images || (img ? [img] : []),
+    stock: p.stock ?? null,
+  }));
+}
+
+// Takes (-1) or returns (+1) stock for order lines. Products with stock null are not tracked;
+// deleted products are skipped. Checks everything before changing anything.
+function adjustStock(products, lines, sign) {
+  const need = new Map();
+  for (const l of lines) need.set(l.id, (need.get(l.id) || 0) + l.qty);
+  const tracked = [...need].map(([id, qty]) => [products.find((p) => p.id === id), qty]).filter(([p]) => p && p.stock !== null);
+  if (sign < 0) for (const [p, qty] of tracked) {
+    if (p.stock < qty) throw new Error(p.stock ? `"${p.name}" ${p.stock} ширхэг л үлдсэн байна` : `"${p.name}" дууссан байна`);
+  }
+  for (const [p, qty] of tracked) p.stock += sign * qty;
+  return products;
 }
 
 const send = (res, code, data) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data)); };
@@ -76,20 +96,41 @@ function validateProduct(body, existing, categories) {
   const name = String(body.name || '').trim();
   const price = Number(body.price);
   const desc = String(body.desc || '').trim();
-  const img = String(body.img || '');
+  const images = Array.isArray(body.images) ? body.images.map(String) : [];
+  const stock = body.stock === '' || body.stock == null ? null : Number(body.stock);
   const cat = categories.find((c) => c.id === body.category);
   if (!cat) throw new Error('Төрлөө сонгоно уу');
   if (!name || name.length > 80) throw new Error('Нэр 1–80 тэмдэгт байх ёстой');
   if (!Number.isInteger(price) || price < 100 || price > 10000000) throw new Error('Үнэ 100₮–10,000,000₮ хооронд бүхэл тоо байх ёстой');
   if (desc.length > 300) throw new Error('Тайлбар 300 тэмдэгтээс ихгүй байна');
-  if (img && !/^uploads\/[\w-]+\.(jpg|png|webp)$/.test(img)) throw new Error('Зургийн хаяг буруу'); // only our own uploads
+  if (images.length > 8) throw new Error('Хамгийн ихдээ 8 зураг');
+  if (images.some((i) => !/^uploads\/[\w-]+\.(jpg|png|webp)$/.test(i))) throw new Error('Зургийн хаяг буруу'); // only our own uploads
+  if (stock !== null && (!Number.isInteger(stock) || stock < 0 || stock > 100000)) throw new Error('Үлдэгдэл 0 эсвэл түүнээс их бүхэл тоо байх ёстой');
   const type = cat.model;
   let model; // photo-only categories have no 3D model
   if (type) {
     const base = existing?.model?.type === type ? existing.model : { type, ...DEFAULT_MODEL[type] };
     model = { ...base, star: type === 'tree' && !!body.star };
   }
-  return { name, price, desc, category: cat.id, img: img || undefined, active: body.active !== false, model };
+  return { name, price, desc, category: cat.id, images, stock, active: body.active !== false, model };
+}
+
+// Customer comments are held for approval before they show. `website` is a hidden honeypot field bots fill in.
+function validateComment(body) {
+  if (body.website) throw new Error('Илгээж чадсангүй');
+  const name = String(body.name || '').trim();
+  const text = String(body.text || '').trim();
+  if (!name || name.length > 40) throw new Error('Нэрээ оруулна уу (40 тэмдэгт хүртэл)');
+  if (text.length < 2 || text.length > 500) throw new Error('Сэтгэгдэл 2–500 тэмдэгт байна');
+  return { name, text };
+}
+const recentComments = new Map(); // ip -> timestamps
+function rateLimit(ip, max = 3, windowMs = 10 * 60 * 1000) {
+  const now = Date.now();
+  if (recentComments.size > 500) for (const [k, v] of recentComments) if (now - v[v.length - 1] > windowMs) recentComments.delete(k);
+  const list = (recentComments.get(ip) || []).filter((t) => now - t < windowMs);
+  if (list.length >= max) throw new Error('Хэт олон сэтгэгдэл илгээлээ. Түр хүлээгээд дахин оролдоно уу.');
+  recentComments.set(ip, [...list, now]);
 }
 
 // The 3D look is fixed when a category is created; later edits only rename it.
@@ -119,10 +160,27 @@ async function api(req, res, url) {
   if (method === 'GET' && pathname === '/api/categories') return send(res, 200, readCategories());
 
   if (method === 'POST' && pathname === '/api/orders') {
+    const body = await readBody(req, 20000);
     const now = new Date().toISOString();
-    const order = { id: Date.now().toString(36).toUpperCase(), createdAt: now, status: 'new', statusAt: now, ...validateOrder(await readBody(req, 20000), readProducts().filter((p) => p.active)) };
+    const products = readProducts();
+    const order = { id: Date.now().toString(36).toUpperCase(), createdAt: now, status: 'new', statusAt: now, ...validateOrder(body, products.filter((p) => p.active)) };
+    adjustStock(products, order.lines, -1);
+    writeJSON(PRODUCTS, products); // stock first: a crash in between can only under-sell, never over-sell
     writeJSON(ORDERS, [...readJSON(ORDERS, []), order]);
     return send(res, 201, { id: order.id, total: order.total });
+  }
+
+  const cm = /^\/api\/products\/([\w-]+)\/comments$/.exec(pathname);
+  if (cm && method === 'GET') {
+    const list = readJSON(COMMENTS, []).filter((c) => c.productId === cm[1] && c.status === 'approved');
+    return send(res, 200, list.reverse().map(({ id, name, text, createdAt }) => ({ id, name, text, createdAt })));
+  }
+  if (cm && method === 'POST') {
+    const v = validateComment(await readBody(req, 4000));
+    if (!readProducts().some((p) => p.id === cm[1] && p.active)) return send(res, 404, { error: 'Бүтээгдэхүүн олдсонгүй' });
+    rateLimit(req.headers['x-real-ip'] || req.socket.remoteAddress); // nginx sets X-Real-IP; Node listens on 127.0.0.1 behind it
+    writeJSON(COMMENTS, [...readJSON(COMMENTS, []), { id: 'cm-' + Date.now().toString(36), productId: cm[1], ...v, createdAt: new Date().toISOString(), status: 'pending' }]);
+    return send(res, 201, { ok: true });
   }
 
   if (!pathname.startsWith('/api/admin/')) return send(res, 404, { error: 'Олдсонгүй' });
@@ -136,6 +194,12 @@ async function api(req, res, url) {
     const orders = readJSON(ORDERS, []);
     const o = orders.find((x) => x.id === id);
     if (!o) return send(res, 404, { error: 'Захиалга олдсонгүй' });
+    const wasCancelled = o.status === 'cancelled', nowCancelled = status === 'cancelled';
+    if (wasCancelled !== nowCancelled) { // cancelling returns stock; un-cancelling takes it again
+      const products = readProducts();
+      adjustStock(products, o.lines, nowCancelled ? 1 : -1);
+      writeJSON(PRODUCTS, products);
+    }
     Object.assign(o, { status, statusAt: new Date().toISOString() });
     writeJSON(ORDERS, orders);
     return send(res, 200, o);
@@ -178,6 +242,24 @@ async function api(req, res, url) {
     return send(res, 200, method === 'DELETE' ? { ok: true } : c);
   }
 
+  if (kind === 'comments' && method === 'GET' && !id) {
+    const names = new Map(readProducts().map((p) => [p.id, p.name]));
+    return send(res, 200, readJSON(COMMENTS, []).reverse().map((c) => ({ ...c, productName: names.get(c.productId) || 'Устгагдсан бүтээгдэхүүн' })));
+  }
+  if (kind === 'comments' && id && (method === 'PATCH' || method === 'DELETE')) {
+    const list = readJSON(COMMENTS, []);
+    const c = list.find((x) => x.id === id);
+    if (!c) return send(res, 404, { error: 'Сэтгэгдэл олдсонгүй' });
+    if (method === 'DELETE') list.splice(list.indexOf(c), 1);
+    else {
+      const { status } = await readBody(req, 500);
+      if (!['approved', 'pending'].includes(status)) throw new Error('Төлөв буруу');
+      c.status = status;
+    }
+    writeJSON(COMMENTS, list);
+    return send(res, 200, method === 'DELETE' ? { ok: true } : c);
+  }
+
   if (kind === 'upload' && method === 'POST') return send(res, 201, { img: saveUpload((await readBody(req, 4.5 * 1024 * 1024)).dataUrl) });
 
   return send(res, 404, { error: 'Олдсонгүй' });
@@ -199,4 +281,4 @@ const server = http.createServer((req, res) => {
 
 // HOST=127.0.0.1 in production keeps the port private behind nginx; unset = all interfaces.
 if (require.main === module) server.listen(PORT, process.env.HOST, () => console.log(`🎄 http://localhost:${PORT}  (админ: /admin.html)`));
-module.exports = { validateOrder, validateProduct, validateCategory, STATUSES, SEED_CATEGORIES };
+module.exports = { validateOrder, validateProduct, validateCategory, validateComment, adjustStock, STATUSES, SEED_CATEGORIES };

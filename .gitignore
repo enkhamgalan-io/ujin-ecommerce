@@ -7,3 +7,5 @@ public/uploads/
 .env
 categories.json
 categories.json.tmp
+comments.json
+comments.json.tmp

@@ -218,3 +218,53 @@ footer { padding: 70px 20px 34px; text-align: center; color: #fff; font: 800 1.3
   .card, .card .pic img { transition: none; }
   #cart[open] { animation: fade .2s; }
 }
+
+/* ---------- Product detail: gallery, stock, comments ---------- */
+.pic-open, .name-open { all: unset; cursor: pointer; display: block; }
+.pic-open { width: 100%; height: 100%; display: grid; place-items: center; }
+.name-open:hover { text-decoration: underline; text-underline-offset: 3px; }
+.pic-open:focus-visible, .name-open:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.stock-badge { position: absolute; left: 10px; top: 12px; padding: 4px 10px; border-radius: 99px; font: 700 .8rem 'Nunito', sans-serif; background: #fff; color: var(--red); box-shadow: 0 4px 10px -4px rgba(0,0,0,.3); }
+.stock-badge.out { background: var(--ink); color: #fff; }
+.btn:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
+
+.product-dlg { border-radius: 24px; }
+.product-dlg[open] { width: min(1000px, 94vw); max-height: 92vh; display: grid; grid-template-columns: 1.1fr 1fr; overflow: hidden; }
+.pd-gallery { background: radial-gradient(circle at 50% 40%, #fff, #e9f0ea 80%); padding: 20px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.pd-gallery > img { flex: 1; width: 100%; min-height: 280px; max-height: 70vh; object-fit: contain; border-radius: 16px; }
+.pd-thumbs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.pd-thumbs button { flex: none; width: 64px; height: 64px; padding: 0; border: 2px solid transparent; border-radius: 12px; overflow: hidden; background: #fff; cursor: pointer; }
+.pd-thumbs button[aria-pressed="true"] { border-color: var(--red); }
+.pd-thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pd-info { position: relative; padding: 48px 26px 24px; overflow-y: auto; }
+.pd-info .close { position: absolute; top: 14px; right: 14px; background: #efe6dc; color: var(--ink); }
+.pd-cat { margin: 0 0 4px; font-weight: 700; color: var(--green); font-size: .9rem; }
+.pd-info h2 { font-size: 1.7rem; color: var(--ink); }
+.pd-desc { color: var(--ink-soft); margin: 0 0 10px; }
+.stock { font-weight: 700; color: var(--green); margin: 0 0 14px; min-height: 1em; }
+.stock.out { color: var(--red); }
+.pd-info .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.ghost-btn { display: inline-flex; align-items: center; gap: 8px; border: 2px solid #e2d4cc; background: #fff; color: var(--green); border-radius: 12px; padding: 8px 14px; font: 700 .92rem 'Nunito', sans-serif; cursor: pointer; }
+.ghost-btn:hover { border-color: var(--green); }
+html:not(.has-3d) .needs-3d { display: none; }
+
+.comments { margin-top: 22px; border-top: 2px dashed #e6d9d2; padding-top: 16px; }
+.comments h3 { font-size: 1.2rem; color: var(--green); }
+.cm-list { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 10px; }
+.cm-list li { background: #fff; border-radius: 14px; padding: 10px 14px; }
+.cm-head { display: flex; justify-content: space-between; gap: 10px; }
+.cm-head time { color: var(--ink-soft); font-size: .85rem; }
+.cm-list p { margin: 4px 0 0; white-space: pre-line; }
+.cm-list .cm-empty { background: none; padding: 0; color: var(--ink-soft); }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; } /* honeypot: hidden from people, filled by bots */
+.form-msg { min-height: 1.2em; margin: 0 0 10px; font-weight: 700; color: var(--green); }
+
+.toast { position: fixed; left: 50%; bottom: 96px; transform: translate(-50%, 16px); opacity: 0; pointer-events: none; z-index: 80; background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 12px; font-weight: 700; transition: opacity .2s, transform .2s; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (max-width: 760px) {
+  .product-dlg[open] { grid-template-columns: 1fr; overflow-y: auto; }
+  .pd-gallery > img { min-height: 220px; max-height: 42vh; }
+  .pd-info { overflow: visible; padding-top: 20px; }
+}
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
