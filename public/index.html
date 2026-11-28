@@ -75,6 +75,7 @@
   </header>
   <div class="hills" aria-hidden="true"></div>
 
+  <button class="pay-fab" id="payFab" hidden>Төлбөр төлөх</button>
   <button class="sound-toggle" id="soundBtn" aria-pressed="true" aria-label="Хонхны дуу">
     <svg class="icon on"><use href="#i-sound"/></svg><svg class="icon off"><use href="#i-mute"/></svg>
   </button>
@@ -168,6 +169,7 @@
         <label>Нэмэлт тайлбар <textarea name="note" maxlength="500" rows="2" placeholder="Заавал биш"></textarea></label>
         <p class="error" id="error" role="alert"></p>
         <button class="btn wide" type="submit" id="submitBtn">Захиалах</button>
+        <p class="pay-note" id="payNote" hidden></p>
       </form>
     </div>
 
@@ -176,6 +178,7 @@
       <p>Захиалгын дугаар: <b id="orderId"></b></p>
       <section class="pay" id="payBox" hidden aria-labelledby="payTitle">
         <h4 id="payTitle">QPay-ээр төлөх · <span id="payAmount"></span></h4>
+        <p class="pay-deadline" id="payDeadline"></p>
         <img id="payQr" src="img/gift.svg" alt="QPay төлбөрийн QR код">
         <p class="pay-hint">Банкны аппаараа QR кодыг уншуулна уу. Утсаараа бол доорх банкаа сонгоно уу.</p>
         <div class="banks" id="payBanks"></div>

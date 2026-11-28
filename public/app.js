@@ -1,5 +1,6 @@
 const { PRODUCTS, CATEGORIES, FREE_SHIPPING_FROM, calcTotals, money, esc, picture, daysToNewYear } = window.SHOP;
 const $ = (id) => document.getElementById(id);
+const getJSON = (url) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------- Decorations ----------
@@ -179,6 +180,9 @@ function render() {
   $('subtotal').textContent = money(t.subtotal);
   $('shipping').textContent = t.shipping ? money(t.shipping) : (empty ? '0₮' : 'Үнэгүй');
   $('total').textContent = money(t.total);
+  if (!$('submitBtn').disabled) $('submitBtn').textContent = submitLabel();
+  $('payNote').hidden = !config.qpay;
+  $('payNote').textContent = `QR код эсвэл банкны аппаар төлнө. ${payWindow()} дотор төлөөгүй захиалга автоматаар цуцлагдана.`;
 }
 $('cartItems').addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) change(b.dataset.q, Number(b.dataset.d)); });
 document.addEventListener('thumbs', render); // 3D thumbnails are ready
@@ -264,6 +268,21 @@ for (const d of document.querySelectorAll('dialog')) {
 }
 
 // ---------- QPay: QR + bank app links, then poll until the server confirms payment ----------
+const config = { qpay: false, payMinutes: 120 };
+getJSON('/api/config').then((c) => { Object.assign(config, c); window.SHOP.ready.then(render); }).catch(() => {}); // render only once products are known
+const fmtTime = (iso) => new Date(iso).toLocaleTimeString('mn-MN', { hour: '2-digit', minute: '2-digit', hour12: false });
+const payWindow = () => (config.payMinutes % 60 ? `${config.payMinutes} минутын` : `${config.payMinutes / 60} цагийн`);
+const submitLabel = () => (config.qpay ? `Захиалаад QPay-ээр төлөх · ${money(calcTotals(cart).total)}` : 'Захиалах');
+const PAY_END = {
+  expired: 'Төлбөрийн хугацаа дууссан тул захиалга цуцлагдлаа.',
+  cancelled: 'Захиалга цуцлагдсан тул төлбөр авах боломжгүй.',
+};
+
+// The unpaid order id is remembered so the customer can reopen its QR after closing the page.
+function rememberPayment(id) {
+  if (id) localStorage.setItem('payOrder', id); else localStorage.removeItem('payOrder');
+  $('payFab').hidden = !id;
+}
 let payTimer;
 function showPayment(order) {
   clearInterval(payTimer);
@@ -272,32 +291,58 @@ function showPayment(order) {
   $('doneNote').textContent = q
     ? 'Төлбөр төлөгдсөний дараа бид тантай холбогдож хүргэлтээ тохирно.'
     : 'Бид удахгүй тантай утсаар холбогдож баталгаажуулна.';
-  if (!q) return;
+  if (!q) return rememberPayment(null);
+  rememberPayment(order.id);
   $('payAmount').textContent = money(order.total);
+  $('payDeadline').textContent = q.deadline ? `${fmtTime(q.deadline)} хүртэл төлнө үү` : '';
+  $('payQr').hidden = false;
   $('payQr').src = `data:image/png;base64,${q.qr_image}`;
   $('payBanks').innerHTML = q.urls.map((u) =>
     `<a class="bank" href="${esc(u.link)}"><img src="${esc(u.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer"><span>${esc(u.name)}</span></a>`).join('');
   $('payStatus').textContent = 'Төлбөр хүлээгдэж байна…';
   $('payStatus').className = 'pay-status';
-  const started = Date.now();
   payTimer = setInterval(async () => {
-    if (Date.now() - started > 15 * 60 * 1000) { // stop polling after 15 minutes
-      clearInterval(payTimer);
-      $('payStatus').textContent = 'Төлбөр хараахан ирээгүй байна. Төлсөн бол бид шалгаад холбогдоно.';
-      return;
-    }
     try {
       const { status } = await getJSON(`/api/orders/${encodeURIComponent(order.id)}/payment`);
-      if (status !== 'paid') return;
+      if (status === 'pending') return;
       clearInterval(payTimer);
-      $('payStatus').textContent = 'Төлбөр амжилттай төлөгдлөө. Баярлалаа!';
-      $('payStatus').className = 'pay-status ok';
+      rememberPayment(null);
       $('payBanks').innerHTML = '';
-      bell();
-    } catch { /* keep polling */ }
+      $('payDeadline').textContent = '';
+      if (status === 'paid') {
+        $('payStatus').textContent = 'Төлбөр амжилттай төлөгдлөө. Баярлалаа!';
+        $('payStatus').className = 'pay-status ok';
+        bell();
+      } else {
+        $('payQr').hidden = true;
+        $('payStatus').textContent = PAY_END[status] || 'Төлбөрийн талаар бид тантай холбогдоно.';
+        $('payStatus').className = 'pay-status bad';
+      }
+    } catch { /* network hiccup: keep polling */ }
   }, 3000);
 }
 $('cart').addEventListener('close', () => clearInterval(payTimer));
+
+// Returns the remembered order with its QR if it can still be paid; forgets it otherwise.
+async function pendingPayment() {
+  const id = localStorage.getItem('payOrder');
+  if (!id) return null;
+  const p = await getJSON(`/api/orders/${encodeURIComponent(id)}/payment?qr=1`);
+  if (p.status !== 'pending' || !p.qpay) { rememberPayment(null); return null; }
+  return { id, total: p.total, qpay: p.qpay };
+}
+$('payFab').onclick = async () => {
+  try {
+    const o = await pendingPayment();
+    if (!o) return toast('Төлбөр төлөгдсөн эсвэл захиалга цуцлагдсан байна');
+    $('orderId').textContent = o.id;
+    $('cartBody').hidden = true;
+    $('done').hidden = false;
+    $('cart').showModal();
+    showPayment(o);
+  } catch { toast('Холбогдож чадсангүй, дахин оролдоно уу'); }
+};
+pendingPayment().then((o) => o && rememberPayment(o.id)).catch(() => {}); // on load: offer the button only if still unpaid
 
 $('checkout').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -323,12 +368,11 @@ $('checkout').addEventListener('submit', async (e) => {
     $('error').textContent = err.message || 'Алдаа гарлаа, дахин оролдоно уу';
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Захиалах';
+    btn.textContent = submitLabel();
   }
 });
 
 // Products are managed in the admin and served by /api/products; the list in shop.js is only a fallback.
-const getJSON = (url) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))));
 function loadProducts() {
   return Promise.all([getJSON('/api/products'), getJSON('/api/categories')]).then(([list, cats]) => {
     const rendered = new Map(PRODUCTS.map((p) => [p.id, p.img])); // keep 3D thumbnails already drawn in this tab

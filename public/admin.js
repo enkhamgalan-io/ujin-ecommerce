@@ -228,7 +228,7 @@ document.addEventListener('click', (e) => {
   if (a) { state.filter = a.dataset.gotoStatus; renderOrders(); }
 });
 
-const PAY = { paid: ['Төлсөн', 's-delivered'], pending: ['Төлбөр хүлээгдэж буй', 's-confirmed'], error: ['QPay алдаа', 's-new'], cancelled: ['Нэхэмжлэх цуцлагдсан', 's-cancelled'] };
+const PAY = { paid: ['Төлсөн', 's-delivered'], pending: ['Төлбөр хүлээгдэж буй', 's-confirmed'], error: ['QPay алдаа', 's-new'], cancelled: ['Нэхэмжлэх цуцлагдсан', 's-cancelled'], expired: ['Хугацаа дууссан', 's-cancelled'] };
 function payBadge(o) {
   if (o.payment?.method !== 'qpay') return '';
   const [label, cls] = PAY[o.payment.status] || PAY.pending;

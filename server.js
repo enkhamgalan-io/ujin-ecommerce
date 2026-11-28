@@ -179,6 +179,11 @@ function sendTelegram(text) {
 // Flow: create an invoice per order → customer pays by QR/bank app → QPay calls our webhook →
 // we re-check the payment with /payments/check (never trust the webhook alone) → order marked paid.
 const qpayOn = () => !!(process.env.QPAY_API_KEY && process.env.SITE_URL);
+// Unpaid QPay orders are cancelled after this long (stock goes back, invoice is cancelled).
+const expireMs = () => Math.max(1, Number(process.env.QPAY_EXPIRE_MINUTES) || 120) * 60 * 1000;
+const payDeadline = (o) => new Date(Date.parse(o.createdAt) + expireMs()).toISOString();
+const isExpired = (o, now = Date.now(), limit = expireMs()) =>
+  o.status !== 'cancelled' && o.payment?.status === 'pending' && now - Date.parse(o.createdAt) > limit;
 async function qpay(method, pathname, body) {
   const base = (process.env.QPAY_BASE_URL || 'https://qpay-dashboard-production.up.railway.app').replace(/\/$/, '');
   const res = await fetch(base + pathname, {
@@ -215,6 +220,29 @@ async function refreshPayment(orderId, { force = false } = {}) {
   lastCheck.delete(orderId);
   sendTelegram(`💳 <b>Төлбөр төлөгдлөө #${tgEsc(o.id)}</b>\n${tgEsc(o.name)} · ${o.total.toLocaleString('en-US')}₮ (QPay)`);
   return o;
+}
+
+// Cancels unpaid QPay orders past the deadline. Each is re-checked with QPay first: it may have been paid at the last minute.
+async function expireUnpaid() {
+  if (!qpayOn()) return;
+  for (const { id } of readJSON(ORDERS, []).filter((o) => isExpired(o))) {
+    try {
+      const checked = await refreshPayment(id, { force: true });
+      if (checked?.payment?.status !== 'pending') continue;
+      const orders = readJSON(ORDERS, []);
+      const o = orders.find((x) => x.id === id);
+      if (!isExpired(o)) continue;
+      const products = readProducts();
+      adjustStock(products, o.lines, 1);
+      writeJSON(PRODUCTS, products);
+      Object.assign(o, { status: 'cancelled', statusAt: new Date().toISOString(), payment: { ...o.payment, status: 'expired' } });
+      writeJSON(ORDERS, orders);
+      qpay('DELETE', `/api/v1/invoices/${encodeURIComponent(o.payment.invoiceId)}`).catch((e) => console.error('QPay cancel:', e.message));
+      sendTelegram(`⌛ <b>Төлбөр ирээгүй тул цуцлагдлаа #${tgEsc(o.id)}</b>\n${tgEsc(o.name)} · ${o.total.toLocaleString('en-US')}₮`);
+    } catch (e) {
+      console.error('Expire order', id, e.message); // try again on the next sweep
+    }
+  }
 }
 
 // Customer comments are held for approval before they show. `website` is a hidden honeypot field bots fill in.
@@ -279,8 +307,8 @@ async function api(req, res, url) {
           invoice_description: `Шинэ жилийн гар урлал · захиалга #${order.id}`,
           callback_url: `${process.env.SITE_URL.replace(/\/$/, '')}/api/qpay/webhook`,
         });
-        order.payment = { method: 'qpay', invoiceId: inv.invoice_id, status: 'pending' };
-        pay = { qr_image: inv.qr_image, urls: (inv.urls || []).filter((u) => safeLink(u.link)).map(({ name, logo, link }) => ({ name, logo, link })) };
+        pay = { qr_image: inv.qr_image, urls: (inv.urls || []).filter((u) => safeLink(u.link)).map(({ name, logo, link }) => ({ name, logo, link })), deadline: payDeadline(order) };
+        order.payment = { method: 'qpay', invoiceId: inv.invoice_id, status: 'pending', qr: pay }; // kept so the customer can reopen the QR
       } catch (e) {
         console.error('QPay invoice:', e.message); // the order stands; the shop contacts the customer about payment
         order.payment = { method: 'qpay', status: 'error' };
@@ -297,8 +325,12 @@ async function api(req, res, url) {
   if (pm && method === 'GET') { // the checkout polls this while the QR is on screen
     const o = await refreshPayment(pm[1]).catch((e) => { console.error('QPay check:', e.message); return readJSON(ORDERS, []).find((x) => x.id === pm[1]); });
     if (!o) return send(res, 404, { error: 'Захиалга олдсонгүй' });
-    return send(res, 200, { status: o.payment?.status || 'none' });
+    const status = o.payment?.status || 'none';
+    // The QR itself only while it can still be paid (lets the customer reopen it after closing the page)
+    return send(res, 200, { status, total: o.total, ...(status === 'pending' && url.searchParams.has('qr') ? { qpay: o.payment.qr } : {}) });
   }
+
+  if (method === 'GET' && pathname === '/api/config') return send(res, 200, { qpay: qpayOn(), payMinutes: expireMs() / 60000 });
 
   if (method === 'POST' && pathname === '/api/qpay/webhook') {
     if (!sameSecret(req.headers['x-webhook-secret'], process.env.QPAY_WEBHOOK_SECRET)) return send(res, 403, { error: 'invalid secret' });
@@ -326,7 +358,7 @@ async function api(req, res, url) {
   if (!isAdmin(req)) return send(res, 401, { error: 'Нууц үг буруу' });
   const [, , , kind, id, action] = pathname.split('/'); // /api/admin/<kind>/<id>/<action>
 
-  if (kind === 'orders' && method === 'GET' && !id) return send(res, 200, readOrders().reverse());
+  if (kind === 'orders' && method === 'GET' && !id) return send(res, 200, readOrders().reverse().map((o) => (o.payment?.qr ? { ...o, payment: { ...o.payment, qr: undefined } } : o)));
   if (kind === 'orders' && method === 'POST' && id && action === 'check-payment') {
     const o = await refreshPayment(id, { force: true });
     if (!o) return send(res, 404, { error: 'Захиалга олдсонгүй' });
@@ -429,5 +461,11 @@ const server = http.createServer((req, res) => {
 });
 
 // HOST=127.0.0.1 in production keeps the port private behind nginx; unset = all interfaces.
+if (require.main === module) {
+  // Sweep for expired unpaid orders a few times per payment window (at least every 5 minutes).
+  const every = Math.max(1000, Math.min(5 * 60 * 1000, expireMs() / 4));
+  setInterval(() => expireUnpaid().catch((e) => console.error('Expire sweep:', e.message)), every).unref();
+  expireUnpaid().catch((e) => console.error('Expire sweep:', e.message));
+}
 if (require.main === module) server.listen(PORT, process.env.HOST, () => console.log(`🎄 http://localhost:${PORT}  (админ: /admin.html)`));
-module.exports = { validateOrder, validateProduct, validateCategory, validateComment, validateSpecs, adjustStock, orderMessage, isPaid, sameSecret, safeLink, STATUSES, SEED_CATEGORIES };
+module.exports = { validateOrder, validateProduct, validateCategory, validateComment, validateSpecs, adjustStock, orderMessage, isPaid, isExpired, sameSecret, safeLink, STATUSES, SEED_CATEGORIES };

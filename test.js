@@ -1,5 +1,5 @@
 const assert = require('assert');
-const { validateOrder, validateProduct, validateCategory, validateComment, validateSpecs, adjustStock, orderMessage, isPaid, sameSecret, safeLink, STATUSES, SEED_CATEGORIES: CATS } = require('./server.js');
+const { validateOrder, validateProduct, validateCategory, validateComment, validateSpecs, adjustStock, orderMessage, isPaid, isExpired, sameSecret, safeLink, STATUSES, SEED_CATEGORIES: CATS } = require('./server.js');
 const { calcTotals, PRODUCTS, esc } = globalThis.SHOP;
 
 // shipping rule: 7000 below 50,000, free from 50,000
@@ -86,6 +86,14 @@ assert.strictEqual(sameSecret('whsec_abd', 'whsec_abc'), false);
 assert.strictEqual(sameSecret('', ''), false); // no secret configured = reject everything
 assert.strictEqual(sameSecret(undefined, 'whsec_abc'), false);
 assert.deepStrictEqual(['khanbank://q?x=1', 'qpaywallet://pay', 'https://qpay.mn/x', 'javascript://alert(1)', 'data:text/html,x', 'nope'].map(safeLink), [true, true, true, false, false, false]);
+const H = 3600e3, t0 = Date.parse('2026-12-01T10:00:00Z');
+const unpaid = { status: 'new', createdAt: '2026-12-01T10:00:00Z', payment: { status: 'pending' } };
+assert.strictEqual(isExpired(unpaid, t0 + 1.9 * H, 2 * H), false);
+assert.strictEqual(isExpired(unpaid, t0 + 2.1 * H, 2 * H), true);
+assert.strictEqual(isExpired({ ...unpaid, payment: { status: 'paid' } }, t0 + 5 * H, 2 * H), false);
+assert.strictEqual(isExpired({ ...unpaid, payment: { status: 'error' } }, t0 + 5 * H, 2 * H), false); // no invoice to wait for
+assert.strictEqual(isExpired({ ...unpaid, status: 'cancelled' }, t0 + 5 * H, 2 * H), false);
+assert.strictEqual(isExpired({ ...unpaid, payment: undefined }, t0 + 5 * H, 2 * H), false); // not a QPay order
 const paidMsg = orderMessage({ id: 'A', name: 'a', phone: '1', address: 'x', lines: [], shipping: 0, total: 1, payment: { method: 'qpay', status: 'pending' } });
 assert.ok(paidMsg.includes('Төлбөр: QPay — хүлээгдэж байна'));
 
