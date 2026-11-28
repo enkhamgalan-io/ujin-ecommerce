@@ -311,29 +311,53 @@ function showPayment(order) {
   setQr(q);
   $('payStatus').textContent = 'Төлбөр хүлээгдэж байна…';
   $('payStatus').className = 'pay-status';
-  payTimer = setInterval(async () => {
-    try {
-      const { status } = await getJSON(`/api/orders/${encodeURIComponent(order.id)}/payment`);
-      if (status === 'pending') return;
-      clearInterval(payTimer);
-      rememberPayment(null);
-      $('payBanks').innerHTML = '';
-      $('payDeadline').textContent = '';
-      if (status === 'paid') {
-        $('payStatus').textContent = 'Төлбөр амжилттай төлөгдлөө. Баярлалаа!';
-        $('payStatus').className = 'pay-status ok';
-        bell();
-      } else {
-        $('payQrWrap').hidden = true;
-        $('showQr').hidden = true;
-        $('payStatus').textContent = PAY_END[status] || 'Төлбөрийн талаар бид тантай холбогдоно.';
-        $('payStatus').className = 'pay-status bad';
-      }
-    } catch { /* network hiccup: keep polling */ }
-  }, 3000);
+  payOrderId = order.id;
+  $('payCheck').hidden = false;
+  payTimer = setInterval(() => checkPayment().catch(() => { /* network hiccup: keep polling */ }), 3000);
 }
 $('cart').addEventListener('close', () => clearInterval(payTimer));
 $('showQr').onclick = () => { $('payQrWrap').hidden = false; $('showQr').hidden = true; };
+
+// Asks the server for the order's payment status (the server re-checks with QPay) and updates the screen.
+// Returns the status. Used by the 3-second poll and by the "Төлбөр шалгах" button.
+let payOrderId = null;
+async function checkPayment() {
+  const { status } = await getJSON(`/api/orders/${encodeURIComponent(payOrderId)}/payment`);
+  if (status === 'pending') return status;
+  clearInterval(payTimer);
+  rememberPayment(null);
+  $('payBanks').innerHTML = '';
+  $('banksTitle').hidden = true;
+  $('payDeadline').textContent = '';
+  $('payCheck').hidden = true;
+  if (status === 'paid') {
+    $('payStatus').textContent = 'Төлбөр амжилттай төлөгдлөө. Баярлалаа!';
+    $('payStatus').className = 'pay-status ok';
+    bell();
+  } else {
+    $('payQrWrap').hidden = true;
+    $('showQr').hidden = true;
+    $('payStatus').textContent = PAY_END[status] || 'Төлбөрийн талаар бид тантай холбогдоно.';
+    $('payStatus').className = 'pay-status bad';
+  }
+  return status;
+}
+$('payCheck').onclick = async () => {
+  const b = $('payCheck');
+  b.disabled = true;
+  b.textContent = 'Шалгаж байна…';
+  try {
+    if (await checkPayment() === 'pending') {
+      $('payStatus').textContent = 'Төлбөр хараахан орж ирээгүй байна. Төлсөн бол хэдэн секундын дараа дахин шалгана уу.';
+      $('payStatus').className = 'pay-status';
+    }
+  } catch {
+    $('payStatus').textContent = 'Холбогдож чадсангүй, дахин оролдоно уу.';
+  } finally {
+    b.textContent = 'Төлбөр шалгах';
+    setTimeout(() => (b.disabled = false), 4000); // the server checks QPay at most every 4 seconds per order
+  }
+};
 
 // QR image from QPay; if it is missing or broken, draw it in the browser from qr_text.
 function loadQrLib() {
