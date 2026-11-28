@@ -241,6 +241,10 @@ footer { padding: 70px 20px 34px; text-align: center; color: #fff; font: 800 1.3
 .pd-cat { margin: 0 0 4px; font-weight: 700; color: var(--green); font-size: .9rem; }
 .pd-info h2 { font-size: 1.7rem; color: var(--ink); }
 .pd-desc { color: var(--ink-soft); margin: 0 0 10px; }
+.specs-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 0 0 14px; padding: 12px 14px; background: #fff; border-radius: 14px; }
+.specs-list div { display: flex; flex-direction: column; }
+.specs-list dt { font-size: .8rem; color: var(--ink-soft); font-weight: 600; }
+.specs-list dd { margin: 0; font-weight: 700; }
 .stock { font-weight: 700; color: var(--green); margin: 0 0 14px; min-height: 1em; }
 .stock.out { color: var(--red); }
 .pd-info .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }

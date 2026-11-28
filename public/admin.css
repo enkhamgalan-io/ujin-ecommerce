@@ -154,6 +154,15 @@ dialog .hint { margin: -4px 0 12px; color: var(--muted); font-size: .88rem; }
 .cm-body p { margin: 4px 0 0; white-space: pre-line; }
 @media (max-width: 900px) { .comment { grid-template-columns: 1fr auto; } .cm-body { grid-column: 1 / -1; } }
 
+/* specs */
+fieldset.specs { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 14px; margin: 0 0 12px; }
+fieldset.specs legend { font-weight: 700; font-size: .9rem; padding: 0 4px; }
+fieldset.specs legend small, fieldset.photo legend small { color: var(--muted); font-weight: 600; }
+.spec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.spec-grid label { margin-bottom: 10px; }
+.spec-row { display: grid; grid-template-columns: 1fr 1.3fr auto; gap: 8px; margin-bottom: 8px; }
+.spec-row input { margin: 0 !important; }
+
 /* product dialog */
 dialog { border: 0; border-radius: 18px; padding: 0; width: min(520px, 94vw); max-height: 92vh; overflow-y: auto; box-shadow: 0 30px 70px -20px rgba(0,0,0,.4); }
 dialog::backdrop { background: rgba(20,24,28,.45); }

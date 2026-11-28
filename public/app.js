@@ -202,6 +202,14 @@ async function openDetail(id) {
   $('pdCat').textContent = CATEGORIES.find((c) => c.id === p.category)?.name || '';
   $('pdName').textContent = p.name;
   $('pdDesc').textContent = p.desc;
+  const sp = p.specs || {};
+  const rows = [
+    ['Өндөр', sp.height && `${sp.height} см`], ['Өргөн', sp.width && `${sp.width} см`],
+    ['Жин', sp.weight && (sp.weight >= 1000 ? `${+(sp.weight / 1000).toFixed(2)} кг` : `${sp.weight} г`)],
+    ['Хийсэн хугацаа', sp.makeTime], ...(sp.extra || []).map((r) => [r.label, r.value]),
+  ].filter(([, v]) => v);
+  $('pdSpecs').innerHTML = rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
+  $('pdSpecs').hidden = !rows.length;
   $('pdStock').textContent = stockText(p);
   $('pdStock').className = 'stock' + (p.stock === 0 ? ' out' : '');
   $('pdPrice').textContent = money(p.price);

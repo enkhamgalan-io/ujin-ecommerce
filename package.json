@@ -3,6 +3,8 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "test": "node test.js"
+    "test": "node test.js",
+    "telegram:chats": "node scripts/telegram.js",
+    "telegram:test": "node scripts/telegram.js test"
   }
 }

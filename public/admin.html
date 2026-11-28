@@ -125,6 +125,17 @@
         <label class="check" id="starField"><input type="checkbox" name="star"> Оройд нь од</label>
       </div>
       <p class="hint" id="catHint"></p>
+      <fieldset class="specs">
+        <legend>Үзүүлэлт <small>(заавал биш)</small></legend>
+        <div class="spec-grid">
+          <label>Өндөр (см) <input name="height" type="number" min="0" max="1000" step="0.1" inputmode="decimal"></label>
+          <label>Өргөн (см) <input name="width" type="number" min="0" max="1000" step="0.1" inputmode="decimal"></label>
+          <label>Жин (г) <input name="weight" type="number" min="0" max="100000" step="1" inputmode="numeric"></label>
+          <label>Хийсэн хугацаа <input name="makeTime" maxlength="40" placeholder="жишээ нь: 3 цаг"></label>
+        </div>
+        <div class="extra-specs" id="extraSpecs"></div>
+        <button type="button" class="ghost" id="addSpec">+ Үзүүлэлт нэмэх</button>
+      </fieldset>
       <label>Үлдэгдэл <input name="stock" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="Хоосон бол тоолохгүй"></label>
       <fieldset class="photo">
         <legend>Зургууд <small>(8 хүртэл, эхнийх нь гол зураг)</small></legend>

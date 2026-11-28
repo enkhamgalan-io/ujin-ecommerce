@@ -315,7 +315,7 @@ function renderProducts() {
       <div class="p-actions"><button class="ghost" data-edit="${esc(p.id)}">Засах</button><button class="ghost danger" data-del="${esc(p.id)}">Устгах</button></div>
     </article>`).join('') : '<p class="empty">Бүтээгдэхүүн алга. Шинээр нэмнэ үү.</p>';
 }
-const payload = (p, patch = {}) => ({ name: p.name, price: p.price, desc: p.desc, category: p.category, star: !!p.model?.star, images: p.images || [], stock: p.stock, active: p.active, ...patch });
+const payload = (p, patch = {}) => ({ name: p.name, price: p.price, desc: p.desc, category: p.category, star: !!p.model?.star, images: p.images || [], stock: p.stock, specs: p.specs, active: p.active, ...patch });
 async function saveProduct(id, body) {
   const saved = await api(id ? `/api/admin/products/${encodeURIComponent(id)}` : '/api/admin/products', { method: id ? 'PUT' : 'POST', body });
   if (id) state.products = state.products.map((p) => (p.id === id ? saved : p));
@@ -379,6 +379,13 @@ function openProduct(p) {
   F.star.checked = !!p?.model?.star;
   F.active.checked = p ? p.active : true;
   F.stock.value = p?.stock ?? '';
+  const sp = p?.specs || {};
+  F.height.value = sp.height ?? '';
+  F.width.value = sp.width ?? '';
+  F.weight.value = sp.weight ?? '';
+  F.makeTime.value = sp.makeTime || '';
+  $('extraSpecs').innerHTML = '';
+  (sp.extra || []).forEach((r) => addSpecRow(r.label, r.value));
   pics = (p?.images || []).map((path) => ({ path, src: path }));
   renderPics();
   showLook();
@@ -394,6 +401,23 @@ function showLook() {
   $('catHint').textContent = model ? `${LOOK[model]} дүрстэй. Зураг оруулбал картан дээр эхний зураг нь харагдана.` : 'Энэ төрөл зургаар харагдана — зураг оруулна уу.';
 }
 F.category.onchange = showLook;
+// Custom spec rows, e.g. "Материал: эсгий"
+function addSpecRow(label = '', value = '') {
+  if ($('extraSpecs').children.length >= 10) return toast('Нэмэлт үзүүлэлт 10 хүртэл', true);
+  const row = document.createElement('div');
+  row.className = 'spec-row';
+  row.innerHTML = `<input aria-label="Үзүүлэлтийн нэр" placeholder="Нэр (Материал)" maxlength="30" value="${esc(label)}">
+    <input aria-label="Утга" placeholder="Утга (эсгий)" maxlength="60" value="${esc(value)}">
+    <button type="button" class="ghost danger" aria-label="Мөр хасах">Хасах</button>`;
+  row.querySelector('button').onclick = () => row.remove();
+  $('extraSpecs').append(row);
+}
+$('addSpec').onclick = () => addSpecRow();
+const readSpecs = () => ({
+  height: F.height.value, width: F.width.value, weight: F.weight.value, makeTime: F.makeTime.value,
+  extra: [...$('extraSpecs').children].map((r) => { const [l, v] = r.querySelectorAll('input'); return { label: l.value, value: v.value }; }),
+});
+
 $('photoInput').onchange = (e) => {
   const files = [...e.target.files].slice(0, 8 - pics.length);
   if (e.target.files.length > files.length) toast('Хамгийн ихдээ 8 зураг', true);
@@ -430,7 +454,7 @@ form.addEventListener('submit', async (e) => {
     await saveProduct(editing?.id, {
       name: F.name.value, price: Number(F.price.value), desc: F.desc.value,
       category: F.category.value, star: F.star.checked, active: F.active.checked,
-      images: pics.map((p) => p.path), stock: F.stock.value === '' ? null : Number(F.stock.value),
+      images: pics.map((p) => p.path), stock: F.stock.value === '' ? null : Number(F.stock.value), specs: readSpecs(),
     });
     dlg.close();
     toast('Хадгаллаа');

@@ -50,6 +50,7 @@ function readProducts() {
     category: p.category || p.model?.type || 'tree',
     images: p.images || (img ? [img] : []),
     stock: p.stock ?? null,
+    specs: p.specs || { height: null, width: null, weight: null, makeTime: '', extra: [] },
   }));
 }
 
@@ -106,13 +107,68 @@ function validateProduct(body, existing, categories) {
   if (images.length > 8) throw new Error('Хамгийн ихдээ 8 зураг');
   if (images.some((i) => !/^uploads\/[\w-]+\.(jpg|png|webp)$/.test(i))) throw new Error('Зургийн хаяг буруу'); // only our own uploads
   if (stock !== null && (!Number.isInteger(stock) || stock < 0 || stock > 100000)) throw new Error('Үлдэгдэл 0 эсвэл түүнээс их бүхэл тоо байх ёстой');
+  const specs = validateSpecs(body.specs || {});
   const type = cat.model;
   let model; // photo-only categories have no 3D model
   if (type) {
     const base = existing?.model?.type === type ? existing.model : { type, ...DEFAULT_MODEL[type] };
     model = { ...base, star: type === 'tree' && !!body.star };
   }
-  return { name, price, desc, category: cat.id, images, stock, active: body.active !== false, model };
+  return { name, price, desc, category: cat.id, images, stock, specs, active: body.active !== false, model };
+}
+
+// Product specs: height/width in cm, weight in grams (all optional), free-text make time ("3 цаг"),
+// plus up to 10 custom label/value rows ("Материал: эсгий").
+function validateSpecs(raw) {
+  const num = (v, max, label) => {
+    if (v === '' || v == null) return null;
+    const n = Math.round(Number(v) * 10) / 10; // one decimal is plenty for a handmade item
+    if (!Number.isFinite(n) || n <= 0 || n > max) throw new Error(`${label} 0-ээс их, ${max}-аас бага тоо байна`);
+    return n;
+  };
+  const makeTime = String(raw.makeTime || '').trim();
+  if (makeTime.length > 40) throw new Error('Хийсэн хугацаа 40 тэмдэгтээс ихгүй');
+  const extra = (Array.isArray(raw.extra) ? raw.extra : [])
+    .map((r) => ({ label: String(r?.label || '').trim(), value: String(r?.value || '').trim() }))
+    .filter((r) => r.label || r.value);
+  if (extra.length > 10) throw new Error('Нэмэлт үзүүлэлт 10 хүртэл');
+  if (extra.some((r) => !r.label || !r.value || r.label.length > 30 || r.value.length > 60)) throw new Error('Нэмэлт үзүүлэлт бүр нэр (30 хүртэл), утга (60 хүртэл)-тай байна');
+  return { height: num(raw.height, 1000, 'Өндөр'), width: num(raw.width, 1000, 'Өргөн'), weight: num(raw.weight, 100000, 'Жин'), makeTime, extra };
+}
+
+// ---------- Telegram: message the shop owner about each new order ----------
+// .env: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_IDS (comma-separated), optional SITE_URL for the admin link.
+const tgEsc = (v) => String(v).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+function orderMessage(o, siteUrl = '') {
+  const money = (n) => n.toLocaleString('en-US') + '₮';
+  return [
+    `🎄 <b>Шинэ захиалга #${tgEsc(o.id)}</b>`,
+    '',
+    `👤 ${tgEsc(o.name)} · ${tgEsc(o.phone)}`,
+    `📍 ${tgEsc(o.address)}`,
+    o.note ? `📝 ${tgEsc(o.note)}` : null,
+    '',
+    ...o.lines.map((l) => `• ${tgEsc(l.name)} × ${l.qty} — ${money(l.sum)}`),
+    `Хүргэлт: ${o.shipping ? money(o.shipping) : 'үнэгүй'}`,
+    `<b>Нийт: ${money(o.total)}</b>`,
+    siteUrl ? `\n<a href="${tgEsc(siteUrl.replace(/\/$/, ''))}/admin.html#orders">Админ дээр харах</a>` : null,
+  ].filter((x) => x !== null).join('\n');
+}
+function notifyTelegram(order) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chats = String(process.env.TELEGRAM_CHAT_IDS || '').split(',').map((c) => c.trim()).filter(Boolean);
+  if (!token || !chats.length) return;
+  const text = orderMessage(order, process.env.SITE_URL);
+  for (const chat_id of chats) {
+    fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id, text, parse_mode: 'HTML', disable_web_page_preview: true }),
+      signal: AbortSignal.timeout(10000),
+    })
+      .then(async (r) => { if (!r.ok) console.error('Telegram:', r.status, await r.text()); })
+      .catch((e) => console.error('Telegram:', e.message)); // never let a notification failure affect the order
+  }
 }
 
 // Customer comments are held for approval before they show. `website` is a hidden honeypot field bots fill in.
@@ -167,6 +223,7 @@ async function api(req, res, url) {
     adjustStock(products, order.lines, -1);
     writeJSON(PRODUCTS, products); // stock first: a crash in between can only under-sell, never over-sell
     writeJSON(ORDERS, [...readJSON(ORDERS, []), order]);
+    notifyTelegram(order);
     return send(res, 201, { id: order.id, total: order.total });
   }
 
@@ -281,4 +338,4 @@ const server = http.createServer((req, res) => {
 
 // HOST=127.0.0.1 in production keeps the port private behind nginx; unset = all interfaces.
 if (require.main === module) server.listen(PORT, process.env.HOST, () => console.log(`🎄 http://localhost:${PORT}  (админ: /admin.html)`));
-module.exports = { validateOrder, validateProduct, validateCategory, validateComment, adjustStock, STATUSES, SEED_CATEGORIES };
+module.exports = { validateOrder, validateProduct, validateCategory, validateComment, validateSpecs, adjustStock, orderMessage, STATUSES, SEED_CATEGORIES };

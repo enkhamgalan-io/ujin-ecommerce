@@ -1,5 +1,5 @@
 const assert = require('assert');
-const { validateOrder, validateProduct, validateCategory, validateComment, adjustStock, STATUSES, SEED_CATEGORIES: CATS } = require('./server.js');
+const { validateOrder, validateProduct, validateCategory, validateComment, validateSpecs, adjustStock, orderMessage, STATUSES, SEED_CATEGORIES: CATS } = require('./server.js');
 const { calcTotals, PRODUCTS, esc } = globalThis.SHOP;
 
 // shipping rule: 7000 below 50,000, free from 50,000
@@ -59,6 +59,22 @@ assert.deepStrictEqual(validateComment({ name: ' Сараа ', text: ' Маш г
 for (const bad of [{ name: '', text: 'ok ok' }, { name: 'a', text: 'x' }, { name: 'a', text: 'x'.repeat(501) }, { name: 'a', text: 'hello', website: 'spam.com' }]) {
   assert.throws(() => validateComment(bad), JSON.stringify(bad));
 }
+
+// specs
+assert.deepStrictEqual(validateSpecs({ height: '25', width: 15.04, weight: '', makeTime: ' 3 цаг ', extra: [{ label: 'Материал', value: 'эсгий' }, { label: '', value: '' }] }),
+  { height: 25, width: 15, weight: null, makeTime: '3 цаг', extra: [{ label: 'Материал', value: 'эсгий' }] });
+assert.deepStrictEqual(validateSpecs({}), { height: null, width: null, weight: null, makeTime: '', extra: [] });
+for (const bad of [{ height: -1 }, { width: 'wide' }, { weight: 200000 }, { makeTime: 'x'.repeat(41) }, { extra: [{ label: 'Материал', value: '' }] }, { extra: Array(11).fill({ label: 'a', value: 'b' }) }]) {
+  assert.throws(() => validateSpecs(bad), JSON.stringify(bad));
+}
+assert.strictEqual(validateProduct({ name: 'a', price: 1000, category: 'tree', specs: { height: 30 } }, null, CATS).specs.height, 30);
+
+// Telegram message: customer text is escaped for Telegram's HTML mode
+const msg = orderMessage({ id: 'AB1', name: '<b>Бат</b>', phone: '99112233', address: 'A & B', note: '', lines: [{ name: 'Гацуур', qty: 2, sum: 30000 }], shipping: 7000, total: 37000 }, 'https://shop.mn/');
+assert.ok(msg.includes('&lt;b&gt;Бат&lt;/b&gt;') && msg.includes('A &amp; B'));
+assert.ok(msg.includes('Гацуур × 2 — 30,000₮') && msg.includes('Нийт: 37,000₮'));
+assert.ok(msg.includes('href="https://shop.mn/admin.html#orders"'));
+assert.ok(!msg.includes('📝')); // no note line when the note is empty
 
 // New Year countdown
 const { daysToNewYear } = globalThis.SHOP;
