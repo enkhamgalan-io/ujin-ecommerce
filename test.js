@@ -1,5 +1,5 @@
 const assert = require('assert');
-const { validateOrder, validateProduct, validateCategory, validateComment, validateSpecs, adjustStock, orderMessage, STATUSES, SEED_CATEGORIES: CATS } = require('./server.js');
+const { validateOrder, validateProduct, validateCategory, validateComment, validateSpecs, adjustStock, orderMessage, isPaid, sameSecret, safeLink, STATUSES, SEED_CATEGORIES: CATS } = require('./server.js');
 const { calcTotals, PRODUCTS, esc } = globalThis.SHOP;
 
 // shipping rule: 7000 below 50,000, free from 50,000
@@ -75,6 +75,19 @@ assert.ok(msg.includes('&lt;b&gt;Бат&lt;/b&gt;') && msg.includes('A &amp; B')
 assert.ok(msg.includes('Гацуур × 2 — 30,000₮') && msg.includes('Нийт: 37,000₮'));
 assert.ok(msg.includes('href="https://shop.mn/admin.html#orders"'));
 assert.ok(!msg.includes('📝')); // no note line when the note is empty
+
+// QPay helpers
+assert.strictEqual(isPaid({ rows: [{ payment_status: 'PAID' }] }), true);
+assert.strictEqual(isPaid({ rows: [{ payment_status: 'NEW' }] }), false);
+assert.strictEqual(isPaid({}), false);
+assert.strictEqual(isPaid(null), false);
+assert.strictEqual(sameSecret('whsec_abc', 'whsec_abc'), true);
+assert.strictEqual(sameSecret('whsec_abd', 'whsec_abc'), false);
+assert.strictEqual(sameSecret('', ''), false); // no secret configured = reject everything
+assert.strictEqual(sameSecret(undefined, 'whsec_abc'), false);
+assert.deepStrictEqual(['khanbank://q?x=1', 'qpaywallet://pay', 'https://qpay.mn/x', 'javascript://alert(1)', 'data:text/html,x', 'nope'].map(safeLink), [true, true, true, false, false, false]);
+const paidMsg = orderMessage({ id: 'A', name: 'a', phone: '1', address: 'x', lines: [], shipping: 0, total: 1, payment: { method: 'qpay', status: 'pending' } });
+assert.ok(paidMsg.includes('Төлбөр: QPay — хүлээгдэж байна'));
 
 // New Year countdown
 const { daysToNewYear } = globalThis.SHOP;

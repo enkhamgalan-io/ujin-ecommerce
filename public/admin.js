@@ -228,6 +228,25 @@ document.addEventListener('click', (e) => {
   if (a) { state.filter = a.dataset.gotoStatus; renderOrders(); }
 });
 
+const PAY = { paid: ['Төлсөн', 's-delivered'], pending: ['Төлбөр хүлээгдэж буй', 's-confirmed'], error: ['QPay алдаа', 's-new'], cancelled: ['Нэхэмжлэх цуцлагдсан', 's-cancelled'] };
+function payBadge(o) {
+  if (o.payment?.method !== 'qpay') return '';
+  const [label, cls] = PAY[o.payment.status] || PAY.pending;
+  const check = o.payment.status === 'pending' ? `<button class="ghost small" data-check="${esc(o.id)}">Төлбөр шалгах</button>` : '';
+  return `<span class="badge ${cls} pay-badge">${label}</span>${check}`;
+}
+$('orderList').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-check]');
+  if (!b) return;
+  b.disabled = true;
+  try {
+    const o = await api(`/api/admin/orders/${encodeURIComponent(b.dataset.check)}/check-payment`, { method: 'POST' });
+    state.orders = state.orders.map((x) => (x.id === o.id ? { ...x, ...o } : x));
+    toast(o.payment?.status === 'paid' ? 'Төлбөр төлөгдсөн байна' : 'Төлбөр хараахан ирээгүй');
+    renderAll();
+  } catch (err) { toast(err.message, true); b.disabled = false; }
+});
+
 function renderOrders() {
   const count = (k) => state.orders.filter((o) => k === 'all' || o.status === k).length;
   $('statusFilter').innerHTML = [['all', 'Бүгд'], ...Object.entries(STATUS)].map(([k, label]) =>
@@ -240,7 +259,7 @@ function renderOrders() {
       <div class="o-id"><b>#${esc(o.id)}</b><time>${fmtDate(o.createdAt)}</time></div>
       <div class="o-cust"><b>${esc(o.name)}</b> · <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a><p>${esc(o.address)}</p>${o.note ? `<p class="note">${esc(o.note)}</p>` : ''}</div>
       <ul class="o-items">${o.lines.map((l) => `<li>${esc(l.name)} <span>× ${l.qty}</span></li>`).join('')}</ul>
-      <div class="o-total"><b>${money(o.total)}</b><small>${o.shipping ? 'хүргэлт ' + money(o.shipping) : 'хүргэлт үнэгүй'}</small></div>
+      <div class="o-total"><b>${money(o.total)}</b><small>${o.shipping ? 'хүргэлт ' + money(o.shipping) : 'хүргэлт үнэгүй'}</small>${payBadge(o)}</div>
       <label class="o-status"><span class="sr">Төлөв</span>
         <select data-order="${esc(o.id)}" class="badge s-${o.status}">${Object.entries(STATUS).map(([k, l]) => `<option value="${k}" ${k === o.status ? 'selected' : ''}>${l}</option>`).join('')}</select>
       </label>

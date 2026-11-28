@@ -150,15 +150,18 @@ function orderMessage(o, siteUrl = '') {
     '',
     ...o.lines.map((l) => `• ${tgEsc(l.name)} × ${l.qty} — ${money(l.sum)}`),
     `Хүргэлт: ${o.shipping ? money(o.shipping) : 'үнэгүй'}`,
+    o.payment?.method === 'qpay' ? `Төлбөр: QPay — ${o.payment.status === 'paid' ? 'төлсөн' : 'хүлээгдэж байна'}` : null,
     `<b>Нийт: ${money(o.total)}</b>`,
     siteUrl ? `\n<a href="${tgEsc(siteUrl.replace(/\/$/, ''))}/admin.html#orders">Админ дээр харах</a>` : null,
   ].filter((x) => x !== null).join('\n');
 }
 function notifyTelegram(order) {
+  sendTelegram(orderMessage(order, process.env.SITE_URL));
+}
+function sendTelegram(text) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const chats = String(process.env.TELEGRAM_CHAT_IDS || '').split(',').map((c) => c.trim()).filter(Boolean);
   if (!token || !chats.length) return;
-  const text = orderMessage(order, process.env.SITE_URL);
   for (const chat_id of chats) {
     fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST',
@@ -169,6 +172,49 @@ function notifyTelegram(order) {
       .then(async (r) => { if (!r.ok) console.error('Telegram:', r.status, await r.text()); })
       .catch((e) => console.error('Telegram:', e.message)); // never let a notification failure affect the order
   }
+}
+
+// ---------- QPay (per the merchant's QPay developer pack) ----------
+// .env: QPAY_API_KEY, QPAY_WEBHOOK_SECRET, optional QPAY_BASE_URL. SITE_URL builds the webhook address.
+// Flow: create an invoice per order → customer pays by QR/bank app → QPay calls our webhook →
+// we re-check the payment with /payments/check (never trust the webhook alone) → order marked paid.
+const qpayOn = () => !!(process.env.QPAY_API_KEY && process.env.SITE_URL);
+async function qpay(method, pathname, body) {
+  const base = (process.env.QPAY_BASE_URL || 'https://qpay-dashboard-production.up.railway.app').replace(/\/$/, '');
+  const res = await fetch(base + pathname, {
+    method,
+    headers: { 'x-api-key': process.env.QPAY_API_KEY, 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body),
+    signal: AbortSignal.timeout(15000),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`QPay ${res.status}: ${data.error || data.message || 'алдаа'}`);
+  return data;
+}
+const isPaid = (check) => (check?.rows || []).some((r) => r.payment_status === 'PAID');
+function sameSecret(given, expected) {
+  const a = Buffer.from(String(given || '')), b = Buffer.from(String(expected || ''));
+  return b.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+// Only deep links / web links QPay returns for bank apps; never javascript: or data:.
+const safeLink = (u) => /^(https?|[a-z][a-z0-9+.-]*):\/\//i.test(String(u)) && !/^(javascript|data|vbscript):/i.test(String(u));
+
+// Re-checks an order's invoice with QPay and records the payment. Safe to call repeatedly.
+const lastCheck = new Map(); // order id -> time of the last check, to avoid hammering QPay while the customer waits
+async function refreshPayment(orderId, { force = false } = {}) {
+  let o = readJSON(ORDERS, []).find((x) => x.id === orderId);
+  if (!o?.payment?.invoiceId || o.payment.status !== 'pending' || !qpayOn()) return o;
+  if (!force && Date.now() - (lastCheck.get(orderId) || 0) < 4000) return o;
+  lastCheck.set(orderId, Date.now());
+  if (!isPaid(await qpay('GET', `/api/v1/payments/check?invoice_id=${encodeURIComponent(o.payment.invoiceId)}`))) return o;
+  const orders = readJSON(ORDERS, []); // re-read: another request may have written meanwhile
+  o = orders.find((x) => x.id === orderId);
+  if (o.payment.status === 'paid') return o;
+  o.payment = { ...o.payment, status: 'paid', paidAt: new Date().toISOString() };
+  writeJSON(ORDERS, orders);
+  lastCheck.delete(orderId);
+  sendTelegram(`💳 <b>Төлбөр төлөгдлөө #${tgEsc(o.id)}</b>\n${tgEsc(o.name)} · ${o.total.toLocaleString('en-US')}₮ (QPay)`);
+  return o;
 }
 
 // Customer comments are held for approval before they show. `website` is a hidden honeypot field bots fill in.
@@ -223,8 +269,44 @@ async function api(req, res, url) {
     adjustStock(products, order.lines, -1);
     writeJSON(PRODUCTS, products); // stock first: a crash in between can only under-sell, never over-sell
     writeJSON(ORDERS, [...readJSON(ORDERS, []), order]);
+
+    let pay = null;
+    if (qpayOn()) {
+      try {
+        const inv = await qpay('POST', '/api/v1/invoices', {
+          sender_invoice_no: order.id,
+          amount: order.total,
+          invoice_description: `Шинэ жилийн гар урлал · захиалга #${order.id}`,
+          callback_url: `${process.env.SITE_URL.replace(/\/$/, '')}/api/qpay/webhook`,
+        });
+        order.payment = { method: 'qpay', invoiceId: inv.invoice_id, status: 'pending' };
+        pay = { qr_image: inv.qr_image, urls: (inv.urls || []).filter((u) => safeLink(u.link)).map(({ name, logo, link }) => ({ name, logo, link })) };
+      } catch (e) {
+        console.error('QPay invoice:', e.message); // the order stands; the shop contacts the customer about payment
+        order.payment = { method: 'qpay', status: 'error' };
+      }
+      const orders = readJSON(ORDERS, []);
+      Object.assign(orders.find((x) => x.id === order.id), { payment: order.payment });
+      writeJSON(ORDERS, orders);
+    }
     notifyTelegram(order);
-    return send(res, 201, { id: order.id, total: order.total });
+    return send(res, 201, { id: order.id, total: order.total, qpay: pay });
+  }
+
+  const pm = /^\/api\/orders\/([\w-]+)\/payment$/.exec(pathname);
+  if (pm && method === 'GET') { // the checkout polls this while the QR is on screen
+    const o = await refreshPayment(pm[1]).catch((e) => { console.error('QPay check:', e.message); return readJSON(ORDERS, []).find((x) => x.id === pm[1]); });
+    if (!o) return send(res, 404, { error: 'Захиалга олдсонгүй' });
+    return send(res, 200, { status: o.payment?.status || 'none' });
+  }
+
+  if (method === 'POST' && pathname === '/api/qpay/webhook') {
+    if (!sameSecret(req.headers['x-webhook-secret'], process.env.QPAY_WEBHOOK_SECRET)) return send(res, 403, { error: 'invalid secret' });
+    const { invoice_id } = await readBody(req, 5000);
+    const o = readJSON(ORDERS, []).find((x) => x.payment?.invoiceId === invoice_id);
+    if (!o) return send(res, 404, { error: 'unknown invoice' });
+    await refreshPayment(o.id, { force: true }); // confirms PAID with QPay before marking the order
+    return send(res, 200, { ok: true });
   }
 
   const cm = /^\/api\/products\/([\w-]+)\/comments$/.exec(pathname);
@@ -242,9 +324,14 @@ async function api(req, res, url) {
 
   if (!pathname.startsWith('/api/admin/')) return send(res, 404, { error: 'Олдсонгүй' });
   if (!isAdmin(req)) return send(res, 401, { error: 'Нууц үг буруу' });
-  const [, , , kind, id] = pathname.split('/'); // /api/admin/<kind>/<id>
+  const [, , , kind, id, action] = pathname.split('/'); // /api/admin/<kind>/<id>/<action>
 
   if (kind === 'orders' && method === 'GET' && !id) return send(res, 200, readOrders().reverse());
+  if (kind === 'orders' && method === 'POST' && id && action === 'check-payment') {
+    const o = await refreshPayment(id, { force: true });
+    if (!o) return send(res, 404, { error: 'Захиалга олдсонгүй' });
+    return send(res, 200, o);
+  }
   if (kind === 'orders' && method === 'PATCH' && id) {
     const { status } = await readBody(req, 1000);
     if (!STATUSES.includes(status)) throw new Error('Төлөв буруу');
@@ -257,8 +344,13 @@ async function api(req, res, url) {
       adjustStock(products, o.lines, nowCancelled ? 1 : -1);
       writeJSON(PRODUCTS, products);
     }
+    const cancelInvoice = nowCancelled && o.payment?.status === 'pending' && o.payment.invoiceId;
+    if (cancelInvoice) o.payment = { ...o.payment, status: 'cancelled' }; // the QR can no longer be paid
     Object.assign(o, { status, statusAt: new Date().toISOString() });
     writeJSON(ORDERS, orders);
+    if (cancelInvoice && qpayOn()) {
+      qpay('DELETE', `/api/v1/invoices/${encodeURIComponent(o.payment.invoiceId)}`).catch((e) => console.error('QPay cancel:', e.message));
+    }
     return send(res, 200, o);
   }
 
@@ -338,4 +430,4 @@ const server = http.createServer((req, res) => {
 
 // HOST=127.0.0.1 in production keeps the port private behind nginx; unset = all interfaces.
 if (require.main === module) server.listen(PORT, process.env.HOST, () => console.log(`🎄 http://localhost:${PORT}  (админ: /admin.html)`));
-module.exports = { validateOrder, validateProduct, validateCategory, validateComment, validateSpecs, adjustStock, orderMessage, STATUSES, SEED_CATEGORIES };
+module.exports = { validateOrder, validateProduct, validateCategory, validateComment, validateSpecs, adjustStock, orderMessage, isPaid, sameSecret, safeLink, STATUSES, SEED_CATEGORIES };

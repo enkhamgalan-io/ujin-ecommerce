@@ -174,7 +174,14 @@
     <div class="done" id="done" hidden>
       <h3>Баярлалаа! Захиалга хүлээн авлаа.</h3>
       <p>Захиалгын дугаар: <b id="orderId"></b></p>
-      <p>Бид удахгүй тантай утсаар холбогдож баталгаажуулна.</p>
+      <section class="pay" id="payBox" hidden aria-labelledby="payTitle">
+        <h4 id="payTitle">QPay-ээр төлөх · <span id="payAmount"></span></h4>
+        <img id="payQr" src="img/gift.svg" alt="QPay төлбөрийн QR код">
+        <p class="pay-hint">Банкны аппаараа QR кодыг уншуулна уу. Утсаараа бол доорх банкаа сонгоно уу.</p>
+        <div class="banks" id="payBanks"></div>
+        <p class="pay-status" id="payStatus" role="status">Төлбөр хүлээгдэж байна…</p>
+      </section>
+      <p id="doneNote">Бид удахгүй тантай утсаар холбогдож баталгаажуулна.</p>
       <button class="btn" data-close>Дэлгүүр рүү буцах</button>
     </div>
   </dialog>

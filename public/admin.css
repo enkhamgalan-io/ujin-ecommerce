@@ -111,6 +111,8 @@ table.data th, table.data td { padding: 4px 14px 4px 0; text-align: left; border
 .o-total { text-align: right; font-variant-numeric: tabular-nums; }
 .o-total b { display: block; font-family: 'Rubik', sans-serif; }
 .o-total small { color: var(--muted); }
+.pay-badge { display: inline-block; margin-top: 6px; font-size: .75rem; }
+.ghost.small { display: block; margin: 6px 0 0 auto; padding: 4px 8px; font-size: .78rem; }
 .o-status { margin: 0; }
 .o-status select { margin: 0; cursor: pointer; padding: 8px 10px; border-radius: 10px; }
 .s-line-cancelled { opacity: .7; }

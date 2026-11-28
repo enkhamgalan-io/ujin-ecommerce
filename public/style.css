@@ -272,3 +272,15 @@ html:not(.has-3d) .needs-3d { display: none; }
   .pd-info { overflow: visible; padding-top: 20px; }
 }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+
+/* ---------- QPay checkout ---------- */
+.pay { margin: 14px 0; padding: 16px; background: #fff; border-radius: 18px; text-align: center; }
+.pay h4 { margin: 0 0 10px; font: 800 1.05rem 'Rubik', sans-serif; color: var(--green); }
+.pay > img { width: min(240px, 70vw); aspect-ratio: 1; image-rendering: pixelated; }
+.pay-hint { margin: 8px 0 12px; color: var(--ink-soft); font-size: .9rem; }
+.banks { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.bank { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: 2px solid #eee3dc; border-radius: 12px; text-decoration: none; color: var(--ink); font-size: .78rem; font-weight: 700; }
+.bank:hover { border-color: var(--green); }
+.bank img { width: 36px; height: 36px; border-radius: 8px; object-fit: contain; }
+.pay-status { margin: 0; font-weight: 800; color: var(--ink-soft); }
+.pay-status.ok { color: var(--green); }

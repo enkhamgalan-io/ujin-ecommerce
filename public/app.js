@@ -263,6 +263,42 @@ for (const d of document.querySelectorAll('dialog')) {
   d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-close]')) d.close(); });
 }
 
+// ---------- QPay: QR + bank app links, then poll until the server confirms payment ----------
+let payTimer;
+function showPayment(order) {
+  clearInterval(payTimer);
+  const q = order.qpay;
+  $('payBox').hidden = !q;
+  $('doneNote').textContent = q
+    ? 'Төлбөр төлөгдсөний дараа бид тантай холбогдож хүргэлтээ тохирно.'
+    : 'Бид удахгүй тантай утсаар холбогдож баталгаажуулна.';
+  if (!q) return;
+  $('payAmount').textContent = money(order.total);
+  $('payQr').src = `data:image/png;base64,${q.qr_image}`;
+  $('payBanks').innerHTML = q.urls.map((u) =>
+    `<a class="bank" href="${esc(u.link)}"><img src="${esc(u.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer"><span>${esc(u.name)}</span></a>`).join('');
+  $('payStatus').textContent = 'Төлбөр хүлээгдэж байна…';
+  $('payStatus').className = 'pay-status';
+  const started = Date.now();
+  payTimer = setInterval(async () => {
+    if (Date.now() - started > 15 * 60 * 1000) { // stop polling after 15 minutes
+      clearInterval(payTimer);
+      $('payStatus').textContent = 'Төлбөр хараахан ирээгүй байна. Төлсөн бол бид шалгаад холбогдоно.';
+      return;
+    }
+    try {
+      const { status } = await getJSON(`/api/orders/${encodeURIComponent(order.id)}/payment`);
+      if (status !== 'paid') return;
+      clearInterval(payTimer);
+      $('payStatus').textContent = 'Төлбөр амжилттай төлөгдлөө. Баярлалаа!';
+      $('payStatus').className = 'pay-status ok';
+      $('payBanks').innerHTML = '';
+      bell();
+    } catch { /* keep polling */ }
+  }, 3000);
+}
+$('cart').addEventListener('close', () => clearInterval(payTimer));
+
 $('checkout').addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = $('submitBtn');
@@ -280,6 +316,7 @@ $('checkout').addEventListener('submit', async (e) => {
     cart = []; save(); render(); e.target.reset();
     loadProducts().then(() => { renderGrid(); render(); }); // stock changed
     $('orderId').textContent = data.id;
+    showPayment(data);
     $('cartBody').hidden = true;
     $('done').hidden = false;
   } catch (err) {
