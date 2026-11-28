@@ -179,9 +179,13 @@
       <section class="pay" id="payBox" hidden aria-labelledby="payTitle">
         <h4 id="payTitle">QPay-ээр төлөх · <span id="payAmount"></span></h4>
         <p class="pay-deadline" id="payDeadline"></p>
-        <img id="payQr" src="img/gift.svg" alt="QPay төлбөрийн QR код">
-        <p class="pay-hint">Банкны аппаараа QR кодыг уншуулна уу. Утсаараа бол доорх банкаа сонгоно уу.</p>
+        <p class="banks-title" id="banksTitle">Банкаа сонгоно уу — апп нь шууд нээгдэнэ</p>
         <div class="banks" id="payBanks"></div>
+        <div class="pay-qr" id="payQrWrap">
+          <img id="payQr" src="img/gift.svg" alt="QPay төлбөрийн QR код">
+          <p class="pay-hint">Өөр утасны банкны аппаар энэ QR кодыг уншуулна уу.</p>
+        </div>
+        <button type="button" class="ghost-btn" id="showQr" hidden>Өөр утсаар уншуулах QR харуулах</button>
         <p class="pay-status" id="payStatus" role="status">Төлбөр хүлээгдэж байна…</p>
       </section>
       <p id="doneNote">Бид удахгүй тантай утсаар холбогдож баталгаажуулна.</p>

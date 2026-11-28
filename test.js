@@ -1,5 +1,5 @@
 const assert = require('assert');
-const { validateOrder, validateProduct, validateCategory, validateComment, validateSpecs, adjustStock, orderMessage, isPaid, isExpired, sameSecret, safeLink, STATUSES, SEED_CATEGORIES: CATS } = require('./server.js');
+const { validateOrder, validateProduct, validateCategory, validateComment, validateSpecs, adjustStock, orderMessage, isPaid, isExpired, sameSecret, safeLink, normalizeInvoice, STATUSES, SEED_CATEGORIES: CATS } = require('./server.js');
 const { calcTotals, PRODUCTS, esc } = globalThis.SHOP;
 
 // shipping rule: 7000 below 50,000, free from 50,000
@@ -85,7 +85,14 @@ assert.strictEqual(sameSecret('whsec_abc', 'whsec_abc'), true);
 assert.strictEqual(sameSecret('whsec_abd', 'whsec_abc'), false);
 assert.strictEqual(sameSecret('', ''), false); // no secret configured = reject everything
 assert.strictEqual(sameSecret(undefined, 'whsec_abc'), false);
-assert.deepStrictEqual(['khanbank://q?x=1', 'qpaywallet://pay', 'https://qpay.mn/x', 'javascript://alert(1)', 'data:text/html,x', 'nope'].map(safeLink), [true, true, true, false, false, false]);
+assert.deepStrictEqual(['khanbank://q?x=1', 'qpaywallet:q?x=1', 'https://qpay.mn/x', 'javascript://alert(1)', 'JavaScript:alert(1)', 'data:text/html,x', 'nope'].map(safeLink), [true, true, true, false, false, false, false]);
+// invoice responses: documented shape, a data:-prefixed image, and QPay v2 field names all normalise the same way
+assert.deepStrictEqual(normalizeInvoice({ invoice_id: 'i1', qr_image: 'iVBOR+/=', qr_text: '0002', urls: [{ name: 'Хаан', logo: 'l', link: 'khanbank://q' }, { name: 'x', link: 'javascript:alert(1)' }] }),
+  { invoiceId: 'i1', qr_image: 'iVBOR+/=', qr_text: '0002', urls: [{ name: 'Хаан', logo: 'l', link: 'khanbank://q' }] });
+assert.strictEqual(normalizeInvoice({ invoice_id: 'i1', qr_image: 'data:image/png;base64,iVBOR' }).qr_image, 'iVBOR');
+const v2 = normalizeInvoice({ invoice_id: 'i2', qPay_QRimage: 'abc', qPay_QRcode: 'qrtext', qPay_deeplink: [{ name: 'Голомт', link: 'golomtbank://q' }] });
+assert.deepStrictEqual([v2.qr_image, v2.qr_text, v2.urls[0].name], ['abc', 'qrtext', 'Голомт']);
+assert.strictEqual(normalizeInvoice({ invoice_id: 'i3', qr_image: '<svg onload=x>' }).qr_image, ''); // not base64 → dropped
 const H = 3600e3, t0 = Date.parse('2026-12-01T10:00:00Z');
 const unpaid = { status: 'new', createdAt: '2026-12-01T10:00:00Z', payment: { status: 'pending' } };
 assert.strictEqual(isExpired(unpaid, t0 + 1.9 * H, 2 * H), false);

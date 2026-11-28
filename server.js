@@ -202,7 +202,19 @@ function sameSecret(given, expected) {
   return b.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 // Only deep links / web links QPay returns for bank apps; never javascript: or data:.
-const safeLink = (u) => /^(https?|[a-z][a-z0-9+.-]*):\/\//i.test(String(u)) && !/^(javascript|data|vbscript):/i.test(String(u));
+// Bank-app deep links ("khanbank://q?...", "qpaywallet:q?...") and web links; never script-capable schemes.
+const safeLink = (u) => /^[a-z][a-z0-9+.-]*:/i.test(String(u)) && !/^(javascript|data|vbscript|file|blob):/i.test(String(u));
+
+// The invoice response may name fields differently from the developer pack (or come from QPay v2 directly),
+// so read the known variants and return one shape. qr_image is raw base64 (no data: prefix).
+function normalizeInvoice(inv = {}) {
+  const img = String(inv.qr_image || inv.qPay_QRimage || inv.qr_image_base64 || '').replace(/^data:image\/\w+;base64,/, '');
+  const rawUrls = inv.urls || inv.deeplinks || inv.qPay_deeplink || inv.bank_urls || [];
+  const urls = (Array.isArray(rawUrls) ? rawUrls : [])
+    .map((u) => ({ name: String(u.name || u.description || 'Банк'), logo: String(u.logo || ''), link: String(u.link || u.url || u.deeplink || '') }))
+    .filter((u) => safeLink(u.link));
+  return { invoiceId: inv.invoice_id || inv.id, qr_image: /^[A-Za-z0-9+/=]+$/.test(img) ? img : '', qr_text: String(inv.qr_text || inv.qPay_QRcode || ''), urls };
+}
 
 // Re-checks an order's invoice with QPay and records the payment. Safe to call repeatedly.
 const lastCheck = new Map(); // order id -> time of the last check, to avoid hammering QPay while the customer waits
@@ -307,8 +319,12 @@ async function api(req, res, url) {
           invoice_description: `Шинэ жилийн гар урлал · захиалга #${order.id}`,
           callback_url: `${process.env.SITE_URL.replace(/\/$/, '')}/api/qpay/webhook`,
         });
-        pay = { qr_image: inv.qr_image, urls: (inv.urls || []).filter((u) => safeLink(u.link)).map(({ name, logo, link }) => ({ name, logo, link })), deadline: payDeadline(order) };
-        order.payment = { method: 'qpay', invoiceId: inv.invoice_id, status: 'pending', qr: pay }; // kept so the customer can reopen the QR
+        const n = normalizeInvoice(inv);
+        // One line per invoice shows what QPay actually returned (field names only, no values)
+        console.log('QPay invoice', order.id, 'fields:', Object.keys(inv).join(','), `| qr_image:${n.qr_image.length} qr_text:${n.qr_text.length} banks:${n.urls.length}`);
+        if (!n.invoiceId) throw new Error('invoice_id алга');
+        pay = { qr_image: n.qr_image, qr_text: n.qr_text, urls: n.urls, deadline: payDeadline(order) };
+        order.payment = { method: 'qpay', invoiceId: n.invoiceId, status: 'pending', qr: pay }; // kept so the customer can reopen the QR
       } catch (e) {
         console.error('QPay invoice:', e.message); // the order stands; the shop contacts the customer about payment
         order.payment = { method: 'qpay', status: 'error' };
@@ -468,4 +484,4 @@ if (require.main === module) {
   expireUnpaid().catch((e) => console.error('Expire sweep:', e.message));
 }
 if (require.main === module) server.listen(PORT, process.env.HOST, () => console.log(`🎄 http://localhost:${PORT}  (админ: /admin.html)`));
-module.exports = { validateOrder, validateProduct, validateCategory, validateComment, validateSpecs, adjustStock, orderMessage, isPaid, isExpired, sameSecret, safeLink, STATUSES, SEED_CATEGORIES };
+module.exports = { validateOrder, validateProduct, validateCategory, validateComment, validateSpecs, adjustStock, orderMessage, isPaid, isExpired, sameSecret, safeLink, normalizeInvoice, STATUSES, SEED_CATEGORIES };

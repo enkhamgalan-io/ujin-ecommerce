@@ -295,10 +295,20 @@ function showPayment(order) {
   rememberPayment(order.id);
   $('payAmount').textContent = money(order.total);
   $('payDeadline').textContent = q.deadline ? `${fmtTime(q.deadline)} хүртэл төлнө үү` : '';
-  $('payQr').hidden = false;
-  $('payQr').src = `data:image/png;base64,${q.qr_image}`;
-  $('payBanks').innerHTML = q.urls.map((u) =>
-    `<a class="bank" href="${esc(u.link)}"><img src="${esc(u.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer"><span>${esc(u.name)}</span></a>`).join('');
+  // Phones: bank-app buttons first (they open the bank app with the payment filled in); the QR is for paying
+  // from another phone, so it is folded away. Desktop: QR first, banks below.
+  const phone = matchMedia('(pointer: coarse)').matches && innerWidth < 900;
+  const banks = q.urls || [];
+  $('payBox').classList.toggle('phone', phone);
+  $('payBanks').innerHTML = banks.map((u) =>
+    `<a class="bank" href="${esc(u.link)}">${u.logo ? `<img src="${esc(u.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<span>${esc(u.name)}</span></a>`).join('');
+  $('payBanks').querySelectorAll('img').forEach((i) => { i.onerror = () => i.remove(); }); // a missing logo shows just the bank name
+  $('banksTitle').hidden = $('payBanks').hidden = !banks.length;
+  $('banksTitle').textContent = phone ? 'Банкаа сонгоно уу — апп нь шууд нээгдэнэ' : 'Эсвэл утасныхаа банкны аппыг сонгоно уу';
+  const foldQr = phone && banks.length > 0;
+  $('payQrWrap').hidden = foldQr;
+  $('showQr').hidden = !foldQr;
+  setQr(q);
   $('payStatus').textContent = 'Төлбөр хүлээгдэж байна…';
   $('payStatus').className = 'pay-status';
   payTimer = setInterval(async () => {
@@ -314,7 +324,8 @@ function showPayment(order) {
         $('payStatus').className = 'pay-status ok';
         bell();
       } else {
-        $('payQr').hidden = true;
+        $('payQrWrap').hidden = true;
+        $('showQr').hidden = true;
         $('payStatus').textContent = PAY_END[status] || 'Төлбөрийн талаар бид тантай холбогдоно.';
         $('payStatus').className = 'pay-status bad';
       }
@@ -322,6 +333,36 @@ function showPayment(order) {
   }, 3000);
 }
 $('cart').addEventListener('close', () => clearInterval(payTimer));
+$('showQr').onclick = () => { $('payQrWrap').hidden = false; $('showQr').hidden = true; };
+
+// QR image from QPay; if it is missing or broken, draw it in the browser from qr_text.
+function loadQrLib() {
+  if (window.qrcode) return Promise.resolve();
+  return new Promise((ok, fail) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
+    s.onload = ok;
+    s.onerror = fail;
+    document.head.append(s);
+  });
+}
+function setQr(q) {
+  const img = $('payQr');
+  const fallback = () => {
+    img.onerror = null;
+    if (!q.qr_text) return void (img.closest('.pay-qr').classList.add('no-qr'));
+    loadQrLib().then(() => {
+      const code = window.qrcode(0, 'M');
+      code.addData(q.qr_text);
+      code.make();
+      img.src = code.createDataURL(6, 2);
+    }).catch(() => img.closest('.pay-qr').classList.add('no-qr'));
+  };
+  img.closest('.pay-qr').classList.remove('no-qr');
+  img.onerror = fallback;
+  if (q.qr_image) img.src = `data:image/png;base64,${q.qr_image}`;
+  else fallback();
+}
 
 // Returns the remembered order with its QR if it can still be paid; forgets it otherwise.
 async function pendingPayment() {
