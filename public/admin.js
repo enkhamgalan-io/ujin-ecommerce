@@ -232,9 +232,22 @@ const PAY = { paid: ['Төлсөн', 's-delivered'], pending: ['Төлбөр х�
 function payBadge(o) {
   if (o.payment?.method !== 'qpay') return '';
   const [label, cls] = PAY[o.payment.status] || PAY.pending;
-  const check = o.payment.status === 'pending' ? `<button class="ghost small" data-check="${esc(o.id)}">Төлбөр шалгах</button>` : '';
+  const check = o.payment.status === 'pending' ? `<button class="ghost small" data-check="${esc(o.id)}">Төлбөр шалгах</button>`
+    : o.payment.status === 'error' && o.status !== 'cancelled' ? `<button class="ghost small" data-retry="${esc(o.id)}" title="${esc(o.payment.error || '')}">QPay дахин үүсгэх</button>` : '';
   return `<span class="badge ${cls} pay-badge">${label}</span>${check}`;
 }
+$('orderList').addEventListener('click', async (e) => {
+  const r = e.target.closest('[data-retry]');
+  if (!r) return;
+  r.disabled = true;
+  try {
+    const res = await fetch(`/api/orders/${encodeURIComponent(r.dataset.retry)}/invoice`, { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Амжилтгүй');
+    toast('QPay нэхэмжлэх үүслээ. Хэрэглэгч "Төлбөр төлөх"-өөр төлж болно.');
+    await load();
+  } catch (err) { toast(err.message, true); r.disabled = false; }
+});
 $('orderList').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-check]');
   if (!b) return;

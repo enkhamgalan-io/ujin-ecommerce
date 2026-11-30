@@ -101,6 +101,9 @@ assert.strictEqual(isExpired({ ...unpaid, payment: { status: 'paid' } }, t0 + 5 
 assert.strictEqual(isExpired({ ...unpaid, payment: { status: 'error' } }, t0 + 5 * H, 2 * H), false); // no invoice to wait for
 assert.strictEqual(isExpired({ ...unpaid, status: 'cancelled' }, t0 + 5 * H, 2 * H), false);
 assert.strictEqual(isExpired({ ...unpaid, payment: undefined }, t0 + 5 * H, 2 * H), false); // not a QPay order
+// a retried invoice counts its window from payment.since, not from when the order was placed
+assert.strictEqual(isExpired({ ...unpaid, payment: { status: 'pending', since: '2026-12-01T13:00:00Z' } }, t0 + 4 * H, 2 * H), false);
+assert.strictEqual(isExpired({ ...unpaid, payment: { status: 'pending', since: '2026-12-01T13:00:00Z' } }, t0 + 5.5 * H, 2 * H), true);
 const paidMsg = orderMessage({ id: 'A', name: 'a', phone: '1', address: 'x', lines: [], shipping: 0, total: 1, payment: { method: 'qpay', status: 'pending' } });
 assert.ok(paidMsg.includes('Төлбөр: QPay — хүлээгдэж байна'));
 

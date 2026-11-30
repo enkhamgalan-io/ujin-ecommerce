@@ -295,6 +295,8 @@ function rememberPayment(id) {
 let payTimer;
 function showPayment(order) {
   clearInterval(payTimer);
+  if (order.qpayError) return showPaymentError(order);
+  $('payRetry').hidden = true;
   const q = order.qpay;
   $('payBox').hidden = !q;
   $('doneNote').textContent = q
@@ -325,6 +327,38 @@ function showPayment(order) {
   payTimer = setInterval(() => checkPayment().catch(() => { /* network hiccup: keep polling */ }), 3000);
 }
 $('cart').addEventListener('close', () => clearInterval(payTimer));
+
+// QPay could not create the invoice: say so plainly and offer "Дахин оролдох" instead of a QR.
+function showPaymentError(order, message) {
+  payOrderId = order.id;
+  rememberPayment(order.id); // the "Төлбөр төлөх" button brings the customer back here to retry
+  $('payBox').hidden = false;
+  $('payAmount').textContent = money(order.total);
+  $('payDeadline').textContent = '';
+  $('banksTitle').hidden = $('payBanks').hidden = true;
+  $('payQrWrap').hidden = $('showQr').hidden = $('payCheck').hidden = true;
+  $('payRetry').hidden = false;
+  $('payStatus').textContent = message || 'Төлбөрийн QR үүсгэж чадсангүй. Хэсэг хүлээгээд "Дахин оролдох" дарна уу.';
+  $('payStatus').className = 'pay-status bad';
+  $('doneNote').textContent = 'Захиалга тань хадгалагдсан. Төлбөр болохгүй бол бид тантай холбогдоно.';
+}
+$('payRetry').onclick = async () => {
+  const b = $('payRetry');
+  b.disabled = true;
+  b.textContent = 'Оролдож байна…';
+  try {
+    const res = await fetch(`/api/orders/${encodeURIComponent(payOrderId)}/invoice`, { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) return showPayment(data); // QR and bank buttons appear
+    if (res.status === 409) { await checkPayment().catch(() => {}); return; } // already sorted out (paid / cancelled / has a QR)
+    $('payStatus').textContent = data.error || 'Дахин амжилтгүй боллоо. Хэсэг хүлээгээд дахин оролдоно уу.';
+  } catch {
+    $('payStatus').textContent = 'Холбогдож чадсангүй, дахин оролдоно уу.';
+  } finally {
+    b.textContent = 'Дахин оролдох';
+    setTimeout(() => (b.disabled = false), 5000); // the server allows one retry per order every 5 seconds
+  }
+};
 $('showQr').onclick = () => { $('payQrWrap').hidden = false; $('showQr').hidden = true; };
 
 // Asks the server for the order's payment status (the server re-checks with QPay) and updates the screen.
@@ -402,6 +436,7 @@ async function pendingPayment() {
   const id = localStorage.getItem('payOrder');
   if (!id) return null;
   const p = await getJSON(`/api/orders/${encodeURIComponent(id)}/payment?qr=1`);
+  if (p.status === 'error') return { id, total: p.total, qpayError: true }; // QPay failed earlier: offer a retry
   if (p.status !== 'pending' || !p.qpay) { rememberPayment(null); return null; }
   return { id, total: p.total, qpay: p.qpay };
 }

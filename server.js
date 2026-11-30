@@ -183,9 +183,10 @@ function sendTelegram(text) {
 const qpayOn = () => !!(process.env.QPAY_API_KEY && process.env.SITE_URL);
 // Unpaid QPay orders are cancelled after this long (stock goes back, invoice is cancelled).
 const expireMs = () => Math.max(1, Number(process.env.QPAY_EXPIRE_MINUTES) || 120) * 60 * 1000;
-const payDeadline = (o) => new Date(Date.parse(o.createdAt) + expireMs()).toISOString();
+const payStart = (o) => Date.parse(o.payment?.since || o.createdAt); // a retried invoice gets a fresh payment window
+const payDeadline = (o) => new Date(payStart(o) + expireMs()).toISOString();
 const isExpired = (o, now = Date.now(), limit = expireMs()) =>
-  o.status !== 'cancelled' && o.payment?.status === 'pending' && now - Date.parse(o.createdAt) > limit;
+  o.status !== 'cancelled' && o.payment?.status === 'pending' && now - payStart(o) > limit;
 async function qpay(method, pathname, body) {
   const base = (process.env.QPAY_BASE_URL || 'https://qpay-dashboard-production.up.railway.app').replace(/\/$/, '');
   const res = await fetch(base + pathname, {
@@ -234,6 +235,35 @@ async function refreshPayment(orderId, { force = false } = {}) {
   lastCheck.delete(orderId);
   sendTelegram(`💳 <b>Төлбөр төлөгдлөө #${tgEsc(o.id)}</b>\n${tgEsc(o.name)} · ${o.total.toLocaleString('en-US')}₮ (QPay)`);
   return o;
+}
+
+// Creates (or, after a failure, re-creates) the QPay invoice for an order and saves the result on the order.
+// Returns what the checkout needs to show the QR, or null if QPay failed (payment.status becomes 'error').
+const lastRetry = new Map(); // order id -> time of the last "Дахин оролдох"
+async function createInvoice(order) {
+  let pay = null;
+  try {
+    const inv = await qpay('POST', '/api/v1/invoices', {
+      sender_invoice_no: order.id,
+      amount: order.total,
+      invoice_description: `Шинэ жилийн гар урлал · захиалга #${order.id}`,
+      callback_url: `${process.env.SITE_URL.replace(/\/$/, '')}/api/qpay/webhook`,
+    });
+    const n = normalizeInvoice(inv);
+    // One line per invoice shows what QPay actually returned (field names only, no values)
+    console.log('QPay invoice', order.id, 'fields:', Object.keys(inv).join(','), `| qr_image:${n.qr_image.length} qr_text:${n.qr_text.length} banks:${n.urls.length}`);
+    if (!n.invoiceId) throw new Error('invoice_id алга');
+    order.payment = { method: 'qpay', invoiceId: n.invoiceId, status: 'pending', since: new Date().toISOString() };
+    pay = { qr_image: n.qr_image, qr_text: n.qr_text, urls: n.urls, deadline: payDeadline(order) };
+    order.payment.qr = pay; // kept so the customer can reopen the QR
+  } catch (e) {
+    console.error('QPay invoice:', order.id, e.message); // the order stands; the customer or admin can retry
+    order.payment = { method: 'qpay', status: 'error', error: String(e.message).slice(0, 200) };
+  }
+  const orders = readJSON(ORDERS, []);
+  Object.assign(orders.find((x) => x.id === order.id), { payment: order.payment });
+  writeJSON(ORDERS, orders);
+  return pay;
 }
 
 // Cancels unpaid QPay orders past the deadline. Each is re-checked with QPay first: it may have been paid at the last minute.
@@ -312,31 +342,22 @@ async function api(req, res, url) {
     writeJSON(PRODUCTS, products); // stock first: a crash in between can only under-sell, never over-sell
     writeJSON(ORDERS, [...readJSON(ORDERS, []), order]);
 
-    let pay = null;
-    if (qpayOn()) {
-      try {
-        const inv = await qpay('POST', '/api/v1/invoices', {
-          sender_invoice_no: order.id,
-          amount: order.total,
-          invoice_description: `Шинэ жилийн гар урлал · захиалга #${order.id}`,
-          callback_url: `${process.env.SITE_URL.replace(/\/$/, '')}/api/qpay/webhook`,
-        });
-        const n = normalizeInvoice(inv);
-        // One line per invoice shows what QPay actually returned (field names only, no values)
-        console.log('QPay invoice', order.id, 'fields:', Object.keys(inv).join(','), `| qr_image:${n.qr_image.length} qr_text:${n.qr_text.length} banks:${n.urls.length}`);
-        if (!n.invoiceId) throw new Error('invoice_id алга');
-        pay = { qr_image: n.qr_image, qr_text: n.qr_text, urls: n.urls, deadline: payDeadline(order) };
-        order.payment = { method: 'qpay', invoiceId: n.invoiceId, status: 'pending', qr: pay }; // kept so the customer can reopen the QR
-      } catch (e) {
-        console.error('QPay invoice:', e.message); // the order stands; the shop contacts the customer about payment
-        order.payment = { method: 'qpay', status: 'error' };
-      }
-      const orders = readJSON(ORDERS, []);
-      Object.assign(orders.find((x) => x.id === order.id), { payment: order.payment });
-      writeJSON(ORDERS, orders);
-    }
+    const pay = qpayOn() ? await createInvoice(order) : null;
     notifyTelegram(order);
-    return send(res, 201, { id: order.id, total: order.total, qpay: pay });
+    return send(res, 201, { id: order.id, total: order.total, qpay: pay, qpayError: qpayOn() && !pay });
+  }
+
+  const iv = /^\/api\/orders\/([\w-]+)\/invoice$/.exec(pathname);
+  if (iv && method === 'POST') { // "Дахин оролдох": re-create the invoice after QPay failed (customer or admin)
+    if (!qpayOn()) return send(res, 400, { error: 'QPay тохируулаагүй байна' });
+    const o = readJSON(ORDERS, []).find((x) => x.id === iv[1]);
+    if (!o) return send(res, 404, { error: 'Захиалга олдсонгүй' });
+    if (o.status === 'cancelled' || o.payment?.status !== 'error') return send(res, 409, { error: 'Энэ захиалгад шинэ нэхэмжлэх үүсгэх шаардлагагүй' });
+    if (Date.now() - (lastRetry.get(o.id) || 0) < 5000) return send(res, 429, { error: 'Түр хүлээгээд дахин оролдоно уу' });
+    lastRetry.set(o.id, Date.now());
+    const pay = await createInvoice(o);
+    if (!pay) return send(res, 502, { error: 'QPay-тэй холбогдож чадсангүй. Түр хүлээгээд дахин оролдоно уу.' });
+    return send(res, 200, { id: o.id, total: o.total, qpay: pay });
   }
 
   const pm = /^\/api\/orders\/([\w-]+)\/payment$/.exec(pathname);
