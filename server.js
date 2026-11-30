@@ -327,14 +327,29 @@ function validateComment(body) {
   if (text.length < 2 || text.length > 500) throw new Error('Сэтгэгдэл 2–500 тэмдэгт байна');
   return { name, text };
 }
-const recentComments = new Map(); // ip -> timestamps
-function rateLimit(ip, max = 3, windowMs = 10 * 60 * 1000) {
+const recentComments = new Map(), recentLookups = new Map(); // ip -> timestamps
+function rateLimit(ip, max = 3, windowMs = 10 * 60 * 1000, hits = recentComments, message = 'Хэт олон сэтгэгдэл илгээлээ. Түр хүлээгээд дахин оролдоно уу.') {
   const now = Date.now();
-  if (recentComments.size > 500) for (const [k, v] of recentComments) if (now - v[v.length - 1] > windowMs) recentComments.delete(k);
-  const list = (recentComments.get(ip) || []).filter((t) => now - t < windowMs);
-  if (list.length >= max) throw new Error('Хэт олон сэтгэгдэл илгээлээ. Түр хүлээгээд дахин оролдоно уу.');
-  recentComments.set(ip, [...list, now]);
+  if (hits.size > 500) for (const [k, v] of hits) if (now - v[v.length - 1] > windowMs) hits.delete(k);
+  const list = (hits.get(ip) || []).filter((t) => now - t < windowMs);
+  if (list.length >= max) throw new Error(message);
+  hits.set(ip, [...list, now]);
 }
+
+// Customer order lookup. Order numbers are time-based and guessable, so the phone number used on the
+// order is required too; both must match, and the error never says which one was wrong.
+function findCustomerOrder(orders, id, phone) {
+  const wantId = String(id || '').trim().toUpperCase().replace(/^#/, '');
+  const wantPhone = String(phone || '').replace(/\D/g, '');
+  if (!wantId || wantPhone.length !== 8) return null;
+  return orders.find((o) => o.id === wantId && o.phone === wantPhone) || null;
+}
+// What the customer sees: their own order, without internal payment details.
+const customerView = (o) => ({
+  id: o.id, createdAt: o.createdAt, status: o.status, delivery: o.delivery || 'delivery', address: o.address,
+  lines: o.lines.map(({ name, qty, sum }) => ({ name, qty, sum })), subtotal: o.subtotal, shipping: o.shipping, total: o.total,
+  payment: o.payment ? { method: o.payment.method, status: o.payment.status, deadline: o.payment.status === 'pending' ? payDeadline(o) : undefined } : null,
+});
 
 // The 3D look is fixed when a category is created; later edits only rename it.
 function validateCategory(body, categories, id) {
@@ -413,6 +428,14 @@ async function api(req, res, url) {
     if (o) await refreshPayment(o.id, { force: secretOk }).catch((e) => console.error('QPay check:', e.message));
     if (!secretOk) return send(res, 403, { error: 'invalid secret' });
     return send(res, o ? 200 : 404, o ? { ok: true } : { error: 'unknown invoice' });
+  }
+
+  if (method === 'POST' && pathname === '/api/orders/lookup') {
+    rateLimit(req.headers['x-real-ip'] || req.socket.remoteAddress, 10, 10 * 60 * 1000, recentLookups, 'Хэт олон оролдлого. 10 минутын дараа дахин оролдоно уу.');
+    const { id, phone } = await readBody(req, 500);
+    const o = findCustomerOrder(readOrders(), id, phone);
+    if (!o) return send(res, 404, { error: 'Захиалга олдсонгүй. Захиалгын дугаар, утасны дугаараа шалгана уу.' });
+    return send(res, 200, customerView(o));
   }
 
   const cm = /^\/api\/products\/([\w-]+)\/comments$/.exec(pathname);
@@ -542,4 +565,4 @@ if (require.main === module) {
   expireUnpaid().catch((e) => console.error('Expire sweep:', e.message));
 }
 if (require.main === module) server.listen(PORT, process.env.HOST, () => console.log(`🎄 http://localhost:${PORT}  (админ: /admin.html)`));
-module.exports = { validateOrder, validateProduct, validateCategory, validateComment, validateSpecs, adjustStock, orderMessage, isPaid, shapeOf, isExpired, sameSecret, safeLink, normalizeInvoice, STATUSES, SEED_CATEGORIES };
+module.exports = { validateOrder, validateProduct, validateCategory, validateComment, validateSpecs, adjustStock, orderMessage, isPaid, shapeOf, findCustomerOrder, customerView, isExpired, sameSecret, safeLink, normalizeInvoice, STATUSES, SEED_CATEGORIES };

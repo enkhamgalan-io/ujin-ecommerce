@@ -1,5 +1,5 @@
 const assert = require('assert');
-const { validateOrder, validateProduct, validateCategory, validateComment, validateSpecs, adjustStock, orderMessage, isPaid, shapeOf, isExpired, sameSecret, safeLink, normalizeInvoice, STATUSES, SEED_CATEGORIES: CATS } = require('./server.js');
+const { validateOrder, validateProduct, validateCategory, validateComment, validateSpecs, adjustStock, orderMessage, isPaid, shapeOf, findCustomerOrder, customerView, isExpired, sameSecret, safeLink, normalizeInvoice, STATUSES, SEED_CATEGORIES: CATS } = require('./server.js');
 const { calcTotals, PRODUCTS, esc } = globalThis.SHOP;
 
 // shipping rule: 7000 below 50,000, free from 50,000
@@ -122,6 +122,16 @@ assert.throws(() => validateOrder({ name: 'Бат', phone: '99112233', delivery:
 assert.strictEqual(validateOrder({ ...ok, delivery: 'drone' }, PRODUCTS).delivery, 'delivery'); // unknown → delivery
 const pickMsg = orderMessage({ ...pick, id: 'P1', lines: pick.lines });
 assert.ok(pickMsg.includes('Өөрөө ирж авна') && !pickMsg.includes('Хүргэлт:'));
+
+// customer order lookup: needs the matching phone; id is case-insensitive and may start with #
+const book = [{ id: 'MX3B417E', phone: '99112233', name: 'Бат', status: 'new', createdAt: '2026-12-01T10:00:00Z', lines: [{ id: 'a', name: 'Гацуур', price: 1, qty: 2, sum: 2 }], subtotal: 2, shipping: 0, total: 2, payment: { method: 'qpay', status: 'paid', invoiceId: 'secret-inv', qr: { qr_image: 'x' } } }];
+assert.strictEqual(findCustomerOrder(book, '#mx3b417e', '9911 2233')?.id, 'MX3B417E');
+assert.strictEqual(findCustomerOrder(book, 'MX3B417E', '99112234'), null);
+assert.strictEqual(findCustomerOrder(book, 'MX3B417E', ''), null);
+assert.strictEqual(findCustomerOrder(book, '', '99112233'), null);
+const view = customerView(book[0]);
+assert.deepStrictEqual(view.payment, { method: 'qpay', status: 'paid', deadline: undefined }); // no invoice id / QR blob
+assert.ok(!('phone' in view) && !('name' in view) && !('price' in view.lines[0]));
 
 // New Year countdown
 const { daysToNewYear } = globalThis.SHOP;

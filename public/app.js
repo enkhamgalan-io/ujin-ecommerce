@@ -467,6 +467,7 @@ $('checkout').addEventListener('submit', async (e) => {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
+    localStorage.setItem('lastOrder', JSON.stringify({ id: data.id, phone: new FormData(e.target).get('phone') })); // pre-fills "Захиалгаа шалгах"
     cart = []; save(); render(); e.target.reset();
     loadProducts().then(() => { renderGrid(); render(); }); // stock changed
     $('orderId').textContent = data.id;
@@ -480,6 +481,65 @@ $('checkout').addEventListener('submit', async (e) => {
     btn.textContent = submitLabel();
   }
 });
+
+// ---------- Order lookup: order number + phone -> items, payment, progress ----------
+const STEP = { new: 'Хүлээн авсан', confirmed: 'Баталгаажсан', shipping: 'Хүргэлтэнд', delivered: 'Хүргэгдсэн' };
+const PICKUP_STEP = { ...STEP, shipping: 'Авахад бэлэн', delivered: 'Хүлээлгэн өгсөн' };
+const CUSTOMER_PAY = {
+  paid: ['Төлбөр төлөгдсөн', 'ok'], pending: ['Төлбөр хүлээгдэж байна', 'wait'], error: ['Төлбөр хийгдээгүй', 'wait'],
+  expired: ['Төлбөрийн хугацаа дууссан', 'bad'], cancelled: ['Төлбөр цуцлагдсан', 'bad'],
+};
+// 2026.11.30 21:50 — not every browser has Mongolian date formats, so build it by hand
+const fmtStamp = (iso) => { const d = new Date(iso), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+function renderTrack(o) {
+  const steps = o.delivery === 'pickup' ? PICKUP_STEP : STEP;
+  const order = Object.keys(STEP);
+  const at = order.indexOf(o.status);
+  const [payLabel, payCls] = o.payment ? CUSTOMER_PAY[o.payment.status] || CUSTOMER_PAY.pending : [];
+  const canPay = o.status !== 'cancelled' && ['pending', 'error'].includes(o.payment?.status);
+  $('trackResult').innerHTML = `
+    <article class="track-card">
+      <div class="track-head">
+        <div><b>#${esc(o.id)}</b><time>${fmtStamp(o.createdAt)}</time></div>
+        ${payLabel ? `<span class="track-pay ${payCls}">${payLabel}</span>` : ''}
+      </div>
+      ${o.status === 'cancelled'
+        ? `<p class="track-cancel">Захиалга цуцлагдсан${o.payment?.status === 'expired' ? ' — төлбөр хугацаандаа ороогүй' : ''}.</p>`
+        : `<ol class="steps">${order.map((k, i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}">${steps[k]}</li>`).join('')}</ol>`}
+      <ul class="track-items">${o.lines.map((l) => `<li><span>${esc(l.name)} × ${l.qty}</span><b>${money(l.sum)}</b></li>`).join('')}</ul>
+      <dl class="track-sum">
+        <dt>${o.delivery === 'pickup' ? 'Өөрөө ирж авна' : 'Хүргэлт'}</dt><dd>${o.delivery === 'pickup' ? '—' : o.shipping ? money(o.shipping) : 'Үнэгүй'}</dd>
+        <dt class="grand">Нийт</dt><dd class="grand">${money(o.total)}</dd>
+      </dl>
+      ${o.delivery !== 'pickup' && o.address ? `<p class="track-addr">${esc(o.address)}</p>` : ''}
+      ${canPay ? `<button class="btn wide" id="trackPay">Төлбөр төлөх</button>` : ''}
+    </article>`;
+  if (canPay) $('trackPay').onclick = () => { localStorage.setItem('payOrder', o.id); $('payFab').onclick(); };
+}
+$('trackForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = e.target.querySelector('.btn');
+  $('trackError').textContent = '';
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/orders/lookup', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Шалгаж чадсангүй');
+    renderTrack(data);
+  } catch (err) {
+    $('trackResult').innerHTML = '';
+    $('trackError').textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+try { // pre-fill with the order placed on this device
+  const last = JSON.parse(localStorage.getItem('lastOrder'));
+  if (last?.id) { $('trackForm').elements.id.value = last.id; $('trackForm').elements.phone.value = last.phone || ''; }
+} catch {}
 
 // Products are managed in the admin and served by /api/products; the list in shop.js is only a fallback.
 function loadProducts() {

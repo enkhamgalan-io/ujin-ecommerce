@@ -90,7 +90,19 @@
     <div class="grid" id="grid"></div>
   </main>
 
-  <footer>Шинэ оны мэнд хүргэе!</footer>
+  <section class="track" id="track" aria-labelledby="trackTitle">
+    <h2 id="trackTitle">Захиалгаа шалгах</h2>
+    <p class="sub">Захиалгын дугаар болон захиалахдаа оруулсан утасны дугаараа оруулна уу.</p>
+    <form id="trackForm" class="track-form">
+      <label>Захиалгын дугаар <input name="id" required maxlength="20" placeholder="MX3B417E" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+      <label>Утасны дугаар <input name="phone" type="tel" required inputmode="numeric" pattern="[0-9 ]{8,9}" maxlength="9" placeholder="99112233" autocomplete="tel"></label>
+      <button class="btn">Шалгах</button>
+    </form>
+    <p class="error" id="trackError" role="alert"></p>
+    <div id="trackResult" aria-live="polite"></div>
+  </section>
+
+  <footer>Шинэ оны мэнд хүргэе! · <a href="#track">Захиалгаа шалгах</a></footer>
 
   <dialog id="product" class="product-dlg" aria-labelledby="pdName">
     <div class="pd-gallery">
