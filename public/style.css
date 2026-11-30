@@ -302,3 +302,13 @@ html:not(.has-3d) .needs-3d { display: none; }
   font: 800 .95rem 'Rubik', sans-serif; color: var(--red); background: var(--gold); box-shadow: 0 10px 22px -10px rgba(60,40,0,.6);
 }
 .pay .pay-check { align-self: center; margin: 4px 0 12px; padding: 12px 28px; }
+
+/* ---------- Delivery or pickup ---------- */
+.delivery { border: 0; padding: 0; margin: 0 0 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.delivery legend { font-weight: 700; font-size: .92rem; margin-bottom: 6px; padding: 0; }
+.delivery .opt { margin: 0; display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 2px solid #e2d4cc; border-radius: 14px; background: #fff; cursor: pointer; }
+.delivery .opt:has(input:checked) { border-color: var(--green); box-shadow: 0 0 0 1px var(--green); }
+.delivery input { display: inline-block; width: 18px; height: 18px; flex: none; margin: 2px 0 0; padding: 0; accent-color: var(--green); } /* undo the general form-input styles */
+.delivery b { display: block; }
+.delivery small { color: var(--ink-soft); font-weight: 600; }
+.pickup-note { margin: -4px 0 12px; padding: 10px 12px; border-radius: 12px; background: #e8f1ea; color: var(--green-deep); font-weight: 700; font-size: .9rem; }

@@ -25,7 +25,8 @@
   const picture = (p) => p.images?.[0] || p.img || (p.model ? `img/${p.model.type}.svg` : 'img/gift.svg');
 
   // `products` defaults to PRODUCTS: the browser fills it from /api/products, the server passes its own list.
-  function calcTotals(items, products = PRODUCTS) {
+  // delivery: 'delivery' (shipping fee rules apply) or 'pickup' (customer collects; no fee).
+  function calcTotals(items, products = PRODUCTS, delivery = 'delivery') {
     const lines = [];
     for (const { id, qty } of items) {
       const p = products.find((x) => x.id === id);
@@ -34,7 +35,7 @@
       lines.push({ id, name: p.name, price: p.price, qty: q, sum: p.price * q });
     }
     const subtotal = lines.reduce((s, l) => s + l.sum, 0);
-    const shipping = subtotal === 0 || subtotal >= FREE_SHIPPING_FROM ? 0 : SHIPPING_FEE;
+    const shipping = delivery === 'pickup' || subtotal === 0 || subtotal >= FREE_SHIPPING_FROM ? 0 : SHIPPING_FEE;
     return { lines, subtotal, shipping, total: subtotal + shipping };
   }
 

@@ -83,13 +83,15 @@ function isAdmin(req) {
 function validateOrder(body, products) {
   const name = String(body.name || '').trim();
   const phone = String(body.phone || '').replace(/[\s-]/g, '');
+  const delivery = body.delivery === 'pickup' ? 'pickup' : 'delivery';
   const address = String(body.address || '').trim();
   const note = String(body.note || '').trim().slice(0, 500);
   if (!name || name.length > 100) throw new Error('Нэрээ оруулна уу');
   if (!/^\d{8}$/.test(phone)) throw new Error('Утасны дугаар 8 оронтой байх ёстой');
-  if (address.length < 10 || address.length > 500) throw new Error('Хүргэлтийн хаягаа дэлгэрэнгүй оруулна уу');
+  if (delivery === 'delivery' && address.length < 10) throw new Error('Хүргэлтийн хаягаа дэлгэрэнгүй оруулна уу');
+  if (address.length > 500) throw new Error('Хаяг 500 тэмдэгтээс ихгүй байна');
   if (!Array.isArray(body.items) || !body.items.length || body.items.length > 50) throw new Error('Сагс хоосон байна');
-  return { name, phone, address, note, ...calcTotals(body.items, products) };
+  return { name, phone, delivery, address: delivery === 'pickup' ? '' : address, note, ...calcTotals(body.items, products, delivery) };
 }
 
 const DEFAULT_MODEL = { tree: { snow: 0.2, colors: ['#c8102e', '#ffd166'] }, wreath: { snow: 0.15, cones: 4 } };
@@ -145,11 +147,11 @@ function orderMessage(o, siteUrl = '') {
     `🎄 <b>Шинэ захиалга #${tgEsc(o.id)}</b>`,
     '',
     `👤 ${tgEsc(o.name)} · ${tgEsc(o.phone)}`,
-    `📍 ${tgEsc(o.address)}`,
+    o.delivery === 'pickup' ? '🏠 Өөрөө ирж авна' : `📍 ${tgEsc(o.address)}`,
     o.note ? `📝 ${tgEsc(o.note)}` : null,
     '',
     ...o.lines.map((l) => `• ${tgEsc(l.name)} × ${l.qty} — ${money(l.sum)}`),
-    `Хүргэлт: ${o.shipping ? money(o.shipping) : 'үнэгүй'}`,
+    o.delivery === 'pickup' ? null : `Хүргэлт: ${o.shipping ? money(o.shipping) : 'үнэгүй'}`,
     o.payment?.method === 'qpay' ? `Төлбөр: QPay — ${o.payment.status === 'paid' ? 'төлсөн' : 'хүлээгдэж байна'}` : null,
     `<b>Нийт: ${money(o.total)}</b>`,
     siteUrl ? `\n<a href="${tgEsc(siteUrl.replace(/\/$/, ''))}/admin.html#orders">Админ дээр харах</a>` : null,
@@ -346,7 +348,7 @@ async function api(req, res, url) {
     return send(res, 200, { status, total: o.total, ...(status === 'pending' && url.searchParams.has('qr') ? { qpay: o.payment.qr } : {}) });
   }
 
-  if (method === 'GET' && pathname === '/api/config') return send(res, 200, { qpay: qpayOn(), payMinutes: expireMs() / 60000 });
+  if (method === 'GET' && pathname === '/api/config') return send(res, 200, { qpay: qpayOn(), payMinutes: expireMs() / 60000, pickup: process.env.PICKUP_ADDRESS || '' });
 
   if (method === 'POST' && pathname === '/api/qpay/webhook') {
     if (!sameSecret(req.headers['x-webhook-secret'], process.env.QPAY_WEBHOOK_SECRET)) return send(res, 403, { error: 'invalid secret' });

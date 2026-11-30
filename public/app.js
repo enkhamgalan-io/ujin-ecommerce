@@ -155,8 +155,17 @@ document.addEventListener('click', async (e) => {
   add(id);
 });
 
+// 'delivery' or 'pickup' — the radio choice in the checkout form
+const deliveryChoice = () => $('checkout').elements.delivery.value || 'delivery';
+$('checkout').addEventListener('change', (e) => { if (e.target.name === 'delivery') render(); });
+
 function render() {
-  const t = calcTotals(cart);
+  const pickup = deliveryChoice() === 'pickup';
+  const t = calcTotals(cart, PRODUCTS, deliveryChoice());
+  $('addressField').hidden = pickup;
+  $('checkout').elements.address.required = !pickup; // hidden fields must not block submitting
+  $('pickupNote').hidden = !pickup;
+  $('pickupNote').textContent = config.pickup ? `Авах газар: ${config.pickup}` : 'Авах газар, цагийг бид утсаар тохирно.';
   $('cartCount').textContent = cart.reduce((s, l) => s + l.qty, 0);
   $('cartItems').innerHTML = t.lines.map((l) => `
     <li>
@@ -171,14 +180,14 @@ function render() {
   const empty = cart.length === 0;
   $('cartEmpty').hidden = !empty;
   $('checkout').hidden = empty;
-  $('freeBar').hidden = empty;
+  $('freeBar').hidden = empty || pickup;
   const left = FREE_SHIPPING_FROM - t.subtotal;
   $('freeText').innerHTML = left > 0
     ? `Дахиад <b>${money(left)}</b>-н бараа нэмбэл хүргэлт <b>үнэгүй</b>`
     : 'Танд хүргэлт <b>үнэгүй</b>!';
   $('freeFill').style.transform = `scaleX(${Math.min(1, t.subtotal / FREE_SHIPPING_FROM)})`;
   $('subtotal').textContent = money(t.subtotal);
-  $('shipping').textContent = t.shipping ? money(t.shipping) : (empty ? '0₮' : 'Үнэгүй');
+  $('shipping').textContent = pickup ? 'Өөрөө авна' : t.shipping ? money(t.shipping) : (empty ? '0₮' : 'Үнэгүй');
   $('total').textContent = money(t.total);
   if (!$('submitBtn').disabled) $('submitBtn').textContent = submitLabel();
   $('payNote').hidden = !config.qpay;
@@ -268,11 +277,11 @@ for (const d of document.querySelectorAll('dialog')) {
 }
 
 // ---------- QPay: QR + bank app links, then poll until the server confirms payment ----------
-const config = { qpay: false, payMinutes: 120 };
+const config = { qpay: false, payMinutes: 120, pickup: '' };
 getJSON('/api/config').then((c) => { Object.assign(config, c); window.SHOP.ready.then(render); }).catch(() => {}); // render only once products are known
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString('mn-MN', { hour: '2-digit', minute: '2-digit', hour12: false });
 const payWindow = () => (config.payMinutes % 60 ? `${config.payMinutes} минутын` : `${config.payMinutes / 60} цагийн`);
-const submitLabel = () => (config.qpay ? `Захиалаад QPay-ээр төлөх · ${money(calcTotals(cart).total)}` : 'Захиалах');
+const submitLabel = () => (config.qpay ? `Захиалаад QPay-ээр төлөх · ${money(calcTotals(cart, PRODUCTS, deliveryChoice()).total)}` : 'Захиалах');
 const PAY_END = {
   expired: 'Төлбөрийн хугацаа дууссан тул захиалга цуцлагдлаа.',
   cancelled: 'Захиалга цуцлагдсан тул төлбөр авах боломжгүй.',

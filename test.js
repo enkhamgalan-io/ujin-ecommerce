@@ -104,6 +104,16 @@ assert.strictEqual(isExpired({ ...unpaid, payment: undefined }, t0 + 5 * H, 2 * 
 const paidMsg = orderMessage({ id: 'A', name: 'a', phone: '1', address: 'x', lines: [], shipping: 0, total: 1, payment: { method: 'qpay', status: 'pending' } });
 assert.ok(paidMsg.includes('Төлбөр: QPay — хүлээгдэж байна'));
 
+// pickup: no shipping fee, no address needed; delivery still needs an address
+assert.strictEqual(calcTotals([{ id: 'tree-mini', qty: 1 }], PRODUCTS, 'pickup').shipping, 0);
+assert.strictEqual(calcTotals([{ id: 'tree-mini', qty: 1 }], PRODUCTS, 'delivery').shipping, 7000);
+const pick = validateOrder({ name: 'Бат', phone: '99112233', delivery: 'pickup', address: 'ignored', items: [{ id: 'tree-mini', qty: 1 }] }, PRODUCTS);
+assert.deepStrictEqual([pick.delivery, pick.address, pick.shipping, pick.total], ['pickup', '', 0, 15000]);
+assert.throws(() => validateOrder({ name: 'Бат', phone: '99112233', delivery: 'delivery', address: '', items: [{ id: 'tree-mini', qty: 1 }] }, PRODUCTS), /хаяг/);
+assert.strictEqual(validateOrder({ ...ok, delivery: 'drone' }, PRODUCTS).delivery, 'delivery'); // unknown → delivery
+const pickMsg = orderMessage({ ...pick, id: 'P1', lines: pick.lines });
+assert.ok(pickMsg.includes('Өөрөө ирж авна') && !pickMsg.includes('Хүргэлт:'));
+
 // New Year countdown
 const { daysToNewYear } = globalThis.SHOP;
 assert.strictEqual(daysToNewYear(new Date(2026, 10, 15, 23, 59)), 47);

@@ -257,9 +257,9 @@ function renderOrders() {
   $('orderList').innerHTML = list.length ? list.map((o) => `
     <article class="order s-line-${o.status}">
       <div class="o-id"><b>#${esc(o.id)}</b><time>${fmtDate(o.createdAt)}</time></div>
-      <div class="o-cust"><b>${esc(o.name)}</b> · <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a><p>${esc(o.address)}</p>${o.note ? `<p class="note">${esc(o.note)}</p>` : ''}</div>
+      <div class="o-cust"><b>${esc(o.name)}</b> · <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>${o.delivery === 'pickup' ? '<p><span class="p-cat">Өөрөө ирж авна</span></p>' : `<p>${esc(o.address)}</p>`}${o.note ? `<p class="note">${esc(o.note)}</p>` : ''}</div>
       <ul class="o-items">${o.lines.map((l) => `<li>${esc(l.name)} <span>× ${l.qty}</span></li>`).join('')}</ul>
-      <div class="o-total"><b>${money(o.total)}</b><small>${o.shipping ? 'хүргэлт ' + money(o.shipping) : 'хүргэлт үнэгүй'}</small>${payBadge(o)}</div>
+      <div class="o-total"><b>${money(o.total)}</b><small>${o.delivery === 'pickup' ? 'өөрөө авна' : o.shipping ? 'хүргэлт ' + money(o.shipping) : 'хүргэлт үнэгүй'}</small>${payBadge(o)}</div>
       <label class="o-status"><span class="sr">Төлөв</span>
         <select data-order="${esc(o.id)}" class="badge s-${o.status}">${Object.entries(STATUS).map(([k, l]) => `<option value="${k}" ${k === o.status ? 'selected' : ''}>${l}</option>`).join('')}</select>
       </label>

@@ -162,10 +162,18 @@
       </dl>
 
       <form id="checkout">
-        <h3>Хүргэлтийн мэдээлэл</h3>
+        <h3>Захиалгын мэдээлэл</h3>
+        <fieldset class="delivery">
+          <legend>Хүлээн авах</legend>
+          <label class="opt"><input type="radio" name="delivery" value="delivery" checked>
+            <span><b>Хүргүүлэх</b><small>7,000₮ · 50,000₮-с дээш үнэгүй</small></span></label>
+          <label class="opt"><input type="radio" name="delivery" value="pickup">
+            <span><b>Өөрөө ирж авах</b><small>Үнэгүй</small></span></label>
+        </fieldset>
+        <p class="pickup-note" id="pickupNote" hidden></p>
         <label>Нэр <input name="name" required maxlength="100" autocomplete="name"></label>
         <label>Утасны дугаар <input name="phone" type="tel" required inputmode="numeric" pattern="[0-9]{8}" maxlength="8" placeholder="99112233" autocomplete="tel"></label>
-        <label>Хүргэлтийн хаяг <textarea name="address" required minlength="10" maxlength="500" rows="3" placeholder="Дүүрэг, хороо, байр, орц, тоот"></textarea></label>
+        <label id="addressField">Хүргэлтийн хаяг <textarea name="address" required minlength="10" maxlength="500" rows="3" placeholder="Дүүрэг, хороо, байр, орц, тоот"></textarea></label>
         <label>Нэмэлт тайлбар <textarea name="note" maxlength="500" rows="2" placeholder="Заавал биш"></textarea></label>
         <p class="error" id="error" role="alert"></p>
         <button class="btn wide" type="submit" id="submitBtn">Захиалах</button>
