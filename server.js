@@ -199,7 +199,23 @@ async function qpay(method, pathname, body) {
   if (!res.ok) throw new Error(`QPay ${res.status}: ${data.error || data.message || 'алдаа'}`);
   return data;
 }
-const isPaid = (check) => (check?.rows || []).some((r) => r.payment_status === 'PAID');
+// Reads "paid" from a payments/check or invoice response. The developer pack shows rows[].payment_status,
+// but the real API may differ, so accept the common shapes: a list of payments, or a status on the object itself.
+const PAID = /^(PAID|SUCCESS|SUCCEEDED|COMPLETED)$/i;
+function isPaid(r) {
+  if (!r || typeof r !== 'object') return false;
+  const rows = [r.rows, r.payments, r.data?.rows, r.data].find(Array.isArray) || [];
+  return rows.some((x) => PAID.test(String(x?.payment_status ?? x?.status ?? '')))
+    || PAID.test(String(r.payment_status ?? r.invoice_status ?? r.status ?? r.data?.status ?? ''))
+    || r.paid === true || r.is_paid === true;
+}
+// Shape of a response for the log: field names and any status values, never amounts' owners or keys.
+function shapeOf(r) {
+  if (!r || typeof r !== 'object') return String(r);
+  const rows = [r.rows, r.payments, r.data?.rows, r.data].find(Array.isArray) || [];
+  const statuses = [...new Set([r.payment_status, r.invoice_status, r.status, ...rows.map((x) => x?.payment_status ?? x?.status)].filter(Boolean))];
+  return `fields=${Object.keys(r).join(',')} rows=${rows.length} statuses=${statuses.join('|') || '-'}`;
+}
 function sameSecret(given, expected) {
   const a = Buffer.from(String(given || '')), b = Buffer.from(String(expected || ''));
   return b.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
@@ -220,13 +236,26 @@ function normalizeInvoice(inv = {}) {
 }
 
 // Re-checks an order's invoice with QPay and records the payment. Safe to call repeatedly.
+const lastLogged = new Map(); // order id -> time of the last status log line
 const lastCheck = new Map(); // order id -> time of the last check, to avoid hammering QPay while the customer waits
 async function refreshPayment(orderId, { force = false } = {}) {
   let o = readJSON(ORDERS, []).find((x) => x.id === orderId);
   if (!o?.payment?.invoiceId || o.payment.status !== 'pending' || !qpayOn()) return o;
   if (!force && Date.now() - (lastCheck.get(orderId) || 0) < 4000) return o;
   lastCheck.set(orderId, Date.now());
-  if (!isPaid(await qpay('GET', `/api/v1/payments/check?invoice_id=${encodeURIComponent(o.payment.invoiceId)}`))) return o;
+  const inv = encodeURIComponent(o.payment.invoiceId);
+  const check = await qpay('GET', `/api/v1/payments/check?invoice_id=${inv}`);
+  let paid = isPaid(check), seen = `check ${shapeOf(check)}`;
+  if (!paid) { // second opinion: the invoice's own status
+    const detail = await qpay('GET', `/api/v1/invoices/${inv}`).catch((e) => ({ error: e.message }));
+    paid = isPaid(detail);
+    seen += ` | invoice ${shapeOf(detail)}`;
+  }
+  if (force || paid || Date.now() - (lastLogged.get(orderId) || 0) > 60000) { // log on webhook/button, on payment, else once a minute
+    console.log('QPay status', orderId, paid ? 'PAID' : 'not paid', '·', seen);
+    lastLogged.set(orderId, Date.now());
+  }
+  if (!paid) return o;
   const orders = readJSON(ORDERS, []); // re-read: another request may have written meanwhile
   o = orders.find((x) => x.id === orderId);
   if (o.payment.status === 'paid') return o;
@@ -247,7 +276,7 @@ async function createInvoice(order) {
       sender_invoice_no: order.id,
       amount: order.total,
       invoice_description: `Шинэ жилийн гар урлал · захиалга #${order.id}`,
-      callback_url: `${process.env.SITE_URL.replace(/\/$/, '')}/api/qpay/webhook`,
+      callback_url: `${process.env.SITE_URL.replace(/\/$/, '')}/api/qpay/webhook?order=${encodeURIComponent(order.id)}`,
     });
     const n = normalizeInvoice(inv);
     // One line per invoice shows what QPay actually returned (field names only, no values)
@@ -372,12 +401,18 @@ async function api(req, res, url) {
   if (method === 'GET' && pathname === '/api/config') return send(res, 200, { qpay: qpayOn(), payMinutes: expireMs() / 60000, pickup: process.env.PICKUP_ADDRESS || '' });
 
   if (method === 'POST' && pathname === '/api/qpay/webhook') {
-    if (!sameSecret(req.headers['x-webhook-secret'], process.env.QPAY_WEBHOOK_SECRET)) return send(res, 403, { error: 'invalid secret' });
-    const { invoice_id } = await readBody(req, 5000);
-    const o = readJSON(ORDERS, []).find((x) => x.payment?.invoiceId === invoice_id);
-    if (!o) return send(res, 404, { error: 'unknown invoice' });
-    await refreshPayment(o.id, { force: true }); // confirms PAID with QPay before marking the order
-    return send(res, 200, { ok: true });
+    // The webhook only *triggers* a check: an order becomes paid only when QPay's API confirms it.
+    // So even a webhook with a wrong secret starts a (rate-limited) check; that keeps payments landing
+    // if the secret is misconfigured, while a forged webhook still cannot mark anything paid.
+    const secretOk = sameSecret(req.headers['x-webhook-secret'], process.env.QPAY_WEBHOOK_SECRET);
+    const body = await readBody(req, 5000).catch(() => ({}));
+    const invoiceId = body.invoice_id || body.object_id || body.invoice?.id;
+    const orders = readJSON(ORDERS, []);
+    const o = orders.find((x) => invoiceId && x.payment?.invoiceId === invoiceId) || orders.find((x) => x.id === url.searchParams.get('order'));
+    console.log('QPay webhook', `secret=${secretOk ? 'ok' : 'MISMATCH'}`, `invoice=${invoiceId || '-'}`, `order=${o?.id || 'not found'}`, `body=${Object.keys(body).join(',')}`);
+    if (o) await refreshPayment(o.id, { force: secretOk }).catch((e) => console.error('QPay check:', e.message));
+    if (!secretOk) return send(res, 403, { error: 'invalid secret' });
+    return send(res, o ? 200 : 404, o ? { ok: true } : { error: 'unknown invoice' });
   }
 
   const cm = /^\/api\/products\/([\w-]+)\/comments$/.exec(pathname);
@@ -507,4 +542,4 @@ if (require.main === module) {
   expireUnpaid().catch((e) => console.error('Expire sweep:', e.message));
 }
 if (require.main === module) server.listen(PORT, process.env.HOST, () => console.log(`🎄 http://localhost:${PORT}  (админ: /admin.html)`));
-module.exports = { validateOrder, validateProduct, validateCategory, validateComment, validateSpecs, adjustStock, orderMessage, isPaid, isExpired, sameSecret, safeLink, normalizeInvoice, STATUSES, SEED_CATEGORIES };
+module.exports = { validateOrder, validateProduct, validateCategory, validateComment, validateSpecs, adjustStock, orderMessage, isPaid, shapeOf, isExpired, sameSecret, safeLink, normalizeInvoice, STATUSES, SEED_CATEGORIES };

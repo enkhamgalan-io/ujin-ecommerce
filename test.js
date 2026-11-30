@@ -1,5 +1,5 @@
 const assert = require('assert');
-const { validateOrder, validateProduct, validateCategory, validateComment, validateSpecs, adjustStock, orderMessage, isPaid, isExpired, sameSecret, safeLink, normalizeInvoice, STATUSES, SEED_CATEGORIES: CATS } = require('./server.js');
+const { validateOrder, validateProduct, validateCategory, validateComment, validateSpecs, adjustStock, orderMessage, isPaid, shapeOf, isExpired, sameSecret, safeLink, normalizeInvoice, STATUSES, SEED_CATEGORIES: CATS } = require('./server.js');
 const { calcTotals, PRODUCTS, esc } = globalThis.SHOP;
 
 // shipping rule: 7000 below 50,000, free from 50,000
@@ -81,6 +81,12 @@ assert.strictEqual(isPaid({ rows: [{ payment_status: 'PAID' }] }), true);
 assert.strictEqual(isPaid({ rows: [{ payment_status: 'NEW' }] }), false);
 assert.strictEqual(isPaid({}), false);
 assert.strictEqual(isPaid(null), false);
+// other shapes the real API may use
+for (const r of [{ payments: [{ status: 'PAID' }] }, { data: { rows: [{ payment_status: 'paid' }] } }, { invoice_status: 'PAID' }, { status: 'SUCCESS' }, { paid: true }, { data: [{ status: 'COMPLETED' }] }]) {
+  assert.strictEqual(isPaid(r), true, JSON.stringify(r));
+}
+for (const r of [{ invoice_status: 'OPEN' }, { rows: [] }, { status: 'NEW' }, { paid: 'yes' }, { error: 'x' }]) assert.strictEqual(isPaid(r), false, JSON.stringify(r));
+assert.strictEqual(shapeOf({ count: 1, rows: [{ payment_status: 'NEW' }] }), 'fields=count,rows rows=1 statuses=NEW');
 assert.strictEqual(sameSecret('whsec_abc', 'whsec_abc'), true);
 assert.strictEqual(sameSecret('whsec_abd', 'whsec_abc'), false);
 assert.strictEqual(sameSecret('', ''), false); // no secret configured = reject everything
